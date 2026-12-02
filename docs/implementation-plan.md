@@ -1,7 +1,7 @@
-# Desktop Git Manager — Implementation Plan
+# Railhead — Desktop Git Manager Implementation Plan
 
-> **Status:** Draft / Awaiting Decisions on Open Questions  
-> **Working Codename:** **Keel** (final name TBD)  
+> **Status:** Decisions Confirmed — Awaiting Final Doc Review Before Phase 1 Coding  
+> **App Name:** **Railhead** (CLI/binary: `railhead` · alternate preference noted: *Trellis*)  
 > **Target Platforms:** Windows & Linux (Desktop)
 
 ---
@@ -18,29 +18,25 @@ Key capabilities:
 
 ---
 
-## 2. Name Suggestions
+## 2. Confirmed Decisions
 
-Using **Keel** as the working codename until finalized:
-
-| Name | Vibe / Meaning | CLI / Binary | Why it fits |
-| :--- | :--- | :--- | :--- |
-| **Keel** *(Recommended)* | Structural spine of a ship | `keel` | Short (1 syllable), calm, evokes stability, navigation, and shipping releases cleanly. |
-| **Switchyard** | Railroad tracks splitting & merging | `switchyard` | Directly mirrors a commit DAG, parallel branch lanes, and CI/release dispatch. |
-| **Trellis** | Architectural lattice | `trellis` | Clean visual metaphor for branch graphs and structured CI/CD pipelines. |
-| **Railhead** | Where rail lines meet shipping | `railhead` | Crisp industrial tone pairing branch tracks with package/release delivery. |
-| **Arbor** | Latin for tree | `arbor` | Minimalist, timeless nod to Git commit trees and worktrees. |
-| **Strata** | Stacked geological layers | `strata` | Evokes commit layers, diffs, and versioned releases stacked cleanly. |
+| Decision | Choice | Rationale & Scope |
+| :--- | :--- | :--- |
+| **App Name** | **Railhead** *(alternate: Trellis)* | Pairs directly with the signature **Rail Graph** visual metaphor and shipping releases. Can be swapped to **Trellis** prior to Phase 1 scaffold if preferred after doc review. |
+| **Desktop Stack** | **Tauri v2 (Rust + React 19 / TypeScript / Vite)** | ~12 MB native installers, ~50–80 MB idle RAM, OS Keyring security, and high-speed Rust Git graph/diff computation. |
+| **Git Host & CI/CD** | **GitHub first (Phase 4)**; **GitLab CI / Forgejo in Next Phase (Phase 5+)** | Implements `GitHubProvider` in Phase 4 behind the provider-agnostic `ForgeProvider` trait; GitLab CI & Forgejo adapters follow in Phase 5+. |
+| **Package Publishing** | **GitHub Releases + GHCR + CI-Driven Publish Triggers** | Phase 4 includes GitHub Releases (SemVer tags, auto-changelog, binary uploads), GitHub Packages/GHCR version inspection, and one-click tag/workflow triggers for `npm`, `cargo`/crates.io, `PyPI`, and Docker Hub via CI OIDC Trusted Publishing (avoiding local registry token sprawl). |
+| **Default Theme** | **Follow OS System Theme** | Automatically detects Windows/Linux light or dark preference, with instant manual toggle between **Slate Foundry** (dark) and **Drafting Vellum** (light). |
 
 ---
 
-## 3. Desktop Stack Recommendation
+## 3. Confirmed Desktop Stack (Tauri v2 + Rust)
 
-- **Recommended: Tauri v2 (Rust backend + React 19 + TypeScript + Vite + Tailwind CSS v4)**
+- **Stack: Tauri v2 (Rust backend + React 19 + TypeScript + Vite + Tailwind CSS v4)**
   - Local toolchain verified: `git 2.55.0`, `node v24.18.0`, `rustc 1.98.1`, `cargo 1.98.1`.
   - Produces ~12 MB native installers (`.msi` / `.exe` on Windows via WebView2; `.AppImage` / `.deb` / `.rpm` on Linux via WebKitGTK) and ~50–80 MB idle RAM — ideal for a daily tool kept open alongside an IDE.
   - Native OS Keyring integration (`keyring` crate → Windows Credential Manager & Linux Secret Service) keeps GitHub/GitLab tokens out of plaintext config files.
-- **Alternative: Electron + Node + React/TS**
-  - Pure TypeScript/Node stack if avoiding Rust maintenance is strongly preferred, at the cost of ~150 MB+ installers and higher idle RAM usage.
+  - Chosen over Electron (~150 MB+ installers, higher idle RAM) for native Rust speed in commit DAG layout and diff parsing.
 
 ---
 
@@ -115,7 +111,7 @@ A pure `libgit2` implementation bypasses Git hooks (`pre-commit`, `husky`, `comm
 
 ### 5.4 CI/CD Action Workflows & Package Releases
 
-- **Provider-Agnostic `ForgeProvider` Trait**: Starts with **GitHub** (auto-detected from `origin` remote URL), architected cleanly to add **GitLab CI** and **Gitea/Forgejo** without UI rewrites.
+- **Provider-Agnostic `ForgeProvider` Trait**: Starts with **GitHub** in Phase 4 (auto-detected from `origin` remote URL), architected cleanly to add **GitLab CI** and **Gitea/Forgejo** in Phase 5+ without UI rewrites.
 - **Authentication**: GitHub OAuth Device Flow (no client secret embedded in desktop binaries) or Personal Access Token, stored exclusively in the OS Keyring.
 - **Action Workflows**:
   - Live workflow runs list with auto-refresh while runs are `queued` or `in_progress`.
@@ -124,10 +120,11 @@ A pure `libgit2` implementation bypasses Git hooks (`pre-commit`, `husky`, `comm
   - **Dynamic `workflow_dispatch` Runner**: Parses local `.github/workflows/*.yml` `on.workflow_dispatch.inputs` to render typed form controls (dropdowns, booleans, strings, branch selector).
   - Re-run all jobs, Re-run failed jobs, Cancel run, Download build artifacts.
   - Local workflow YAML inspector/editor with visual trigger & job-dependency overview + starter templates (Node, Rust, Python, Docker, Release).
-- **Releases & Packages**:
+- **Releases & Packages (CI-Driven Publishing)**:
   - SemVer tag assistant (`v1.2.3` with one-click Patch / Minor / Major bump).
   - GitHub Release composer with **auto-generated release notes** from commits since the last tag, drag-and-drop binary asset uploads, and Draft / Pre-release toggles.
-  - Published packages viewer (GitHub Packages / GHCR container tags, npm/Cargo/PyPI version links) + one-click trigger for release workflows.
+  - Published packages viewer (GitHub Packages / GHCR container tags and linked package versions).
+  - **CI-Driven Ecosystem Publishing**: Trigger release workflows (`npm`, `cargo`/crates.io, `PyPI`, Docker Hub) via tag push or `workflow_dispatch` so publishing uses CI OIDC Trusted Publishing instead of storing extra registry secrets locally.
 
 ### 5.5 Windows & Linux Platform Notes
 
@@ -214,8 +211,8 @@ GitManager/
 | **Phase 1: Foundation, Shell & Git Core** | Tauri v2 scaffold, theme tokens, 4-zone workbench shell, multi-repo tabs, Open/Clone/Init, streaming `git` CLI runner + Log Drawer, file watcher, `Ctrl+K` Command Palette. | Planned |
 | **Phase 2: Commit Graph & Daily Git** | Rust DAG lane engine + virtualized History Graph, Commit Detail & Diff, Changes workspace with **hunk & line staging**, Commit Composer (amend, conventional commits, hooks), Branches/Tags/Stashes/Remotes/Worktrees, Interactive Rebase modal. | Planned |
 | **Phase 3: Built-in 3-Way Merge Resolver** | Conflict state detection, Git index stage 1/2/3 extraction, 3-Way Merge Editor (Ours/Theirs/Base/Result), per-hunk resolve actions, Continue/Abort banner. | Planned |
-| **Phase 4: CI/CD Actions & Releases** | GitHub OAuth Device Flow + Keyring, Actions dashboard, live ANSI log streaming, dynamic `workflow_dispatch` modal, inline graph CI pips, YAML visual inspector, Releases composer (SemVer + changelog + assets) & Packages view. | Planned |
-| **Phase 5: Polish & Packaging** | Image diff, blame view, keyboard navigation polish, 50k-commit perf profiling, Windows (`.msi`/`.exe`) + Linux (`.AppImage`/`.deb`/`.rpm`) release workflow, GitLab/Forgejo readiness. | Planned |
+| **Phase 4: CI/CD Actions & Releases (GitHub)** | GitHub OAuth Device Flow + Keyring, Actions dashboard, live ANSI log streaming, dynamic `workflow_dispatch` modal, inline graph CI pips, YAML visual inspector, Releases composer (SemVer + changelog + assets), GHCR/Packages view, and CI-driven publish workflow triggers. | Planned |
+| **Phase 5: Polish, Packaging & Multi-Forge** | Image diff, blame view, keyboard navigation polish, 50k-commit perf profiling, Windows (`.msi`/`.exe`) + Linux (`.AppImage`/`.deb`/`.rpm`) release workflow, plus **GitLab CI & Gitea/Forgejo** `ForgeProvider` adapters. | Planned |
 
 ---
 
@@ -241,10 +238,6 @@ GitManager/
 
 ---
 
-## 9. Open Decisions (Before Phase 1 Execution)
+## 9. Next Step — Doc Review
 
-1. **App Name**: Confirm `Keel`, `Switchyard`, `Trellis`, `Railhead`, `Arbor`, `Strata`, or a custom name.
-2. **Desktop Stack**: Confirm **Tauri v2 (Rust + React/TS)** *(recommended)* vs **Electron (Node + React/TS)**.
-3. **Primary Git Host**: Confirm **GitHub** (Actions + Releases + Packages) first vs **GitLab CI / Forgejo**.
-4. **Package Registries**: Confirm whether built-in publish helpers are needed for `npm`, `cargo`/crates.io, `PyPI`, or Docker Hub beyond GitHub Releases & GitHub Packages.
-5. **Default Theme**: Slate Foundry (dark) with Drafting Vellum (light) toggle, or follow OS theme automatically.
+All architecture, stack, scope, and theme decisions are locked in above. No source code has been scaffolded yet; Phase 1 begins once you finish reviewing `docs/` and give the green light (or note if you prefer **Trellis** over **Railhead**).

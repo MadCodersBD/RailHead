@@ -1,20 +1,20 @@
-# Keel *(Working Codename)* — Desktop Git & CI/CD Manager
+# Railhead — Desktop Git & CI/CD Manager
 
 A fast, cross-platform desktop Git Manager for **Windows and Linux** designed for everyday Git workflows, interactive commit history visualization, 3-way merge conflict resolution, and CI/CD Action workflow & Release management.
 
-> **Project Status:** Planning & Architecture phase. See [docs/implementation-plan.md](./docs/implementation-plan.md) for the full design and open decisions.
+> **Project Status:** Decisions Confirmed — Awaiting final doc review before Phase 1 coding. See [docs/implementation-plan.md](./docs/implementation-plan.md) for the full architecture and roadmap.
 
 ## Planned Capabilities
 
 - **Daily Git Operations**: Multi-repository tabs, hunk & line-level staging, commit composer (amend, conventional commits, hooks, GPG/SSH signing), branches, tags, stashes, remotes, worktrees, interactive rebase, cherry-pick, and blame.
 - **Interactive Commit Graph**: High-performance DAG visualization with deterministic branch lanes, ref pills, search/filter, and inline CI status pips.
 - **3-Way Merge Conflict Resolver**: Automatic detection of `MERGE_HEAD` / `REBASE_HEAD` / `CHERRY_PICK_HEAD` / `REVERT_HEAD` with Ours / Theirs / Base / editable Result panes and per-hunk actions.
-- **CI/CD Action Workflows & Releases**: Inspect GitHub Actions (extensible to GitLab/Forgejo), stream live ANSI job logs, trigger `workflow_dispatch` runs from auto-parsed YAML forms, draft/publish Releases with auto-generated notes & asset uploads, and inspect published packages.
+- **CI/CD Action Workflows & Releases**: Inspect GitHub Actions in Phase 4 (with GitLab CI / Forgejo planned for Phase 5+ via `ForgeProvider`), stream live ANSI job logs, trigger `workflow_dispatch` runs from auto-parsed YAML forms, draft/publish Releases with auto-generated notes & asset uploads, inspect GHCR/Packages, and trigger CI-driven publishing for `npm`, `cargo`/crates.io, `PyPI`, and Docker Hub.
 
-## Target Stack & Platforms
+## Confirmed Stack & Platforms
 
 - **Desktop Shell & Backend**: Tauri v2 (Rust + `git2` + `git` CLI hybrid engine + OS Keyring)
-- **Frontend**: React 19, TypeScript, Vite, Tailwind CSS v4, CodeMirror 6
+- **Frontend**: React 19, TypeScript, Vite, Tailwind CSS v4, CodeMirror 6 (follows OS system theme with Slate Foundry dark / Drafting Vellum light toggle)
 - **Platforms**: Windows (`.msi`, `.exe`) & Linux (`.AppImage`, `.deb`, `.rpm`)
 
 ## Documentation

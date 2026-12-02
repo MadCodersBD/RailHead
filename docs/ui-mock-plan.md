@@ -1,7 +1,8 @@
-# UI Mock Plan & Visual Design System
+# Railhead — UI Mock Plan & Visual Design System
 
 > **Companion to:** [Implementation Plan](./implementation-plan.md)  
-> **Aesthetic Direction:** *"Draftsman's Instrument"*
+> **Aesthetic Direction:** *"Draftsman's Instrument"*  
+> **Theme Behavior:** Follows OS system theme automatically, with manual toggle between **Slate Foundry** (dark) and **Drafting Vellum** (light)
 
 ---
 
@@ -18,7 +19,7 @@ A daily Git client sits open for 8 hours a day alongside an IDE. The commit grap
 
 ## 2. Design Tokens
 
-### 2.1 Color Palette — Dark Default ("Slate Foundry") & Light ("Drafting Vellum")
+### 2.1 Color Palette — Follow OS System Theme ("Slate Foundry" Dark / "Drafting Vellum" Light)
 
 | Token | Dark (`Slate Foundry`) | Light (`Drafting Vellum`) | Role |
 | :--- | :--- | :--- | :--- |
@@ -57,7 +58,7 @@ Left 44px Activity Rail switches workspaces; collapsible 220px Repo Sidebar hold
 
 ```text
 +----------------------------------------------------------------------------------------------------------+
-| [Keel]  [ my-api * ] [ web-app ] [ + ]        Branch: feat/oauth-flow   [Fetch] [Pull v2] [Push ^1] [⌘K] |
+| [Railhead]  [ my-api * ] [ web-app ] [ + ]    Branch: feat/oauth-flow   [Fetch] [Pull v2] [Push ^1] [⌘K] |
 +----+---------------------+-------------------------------------------------------------------------------+
 |    | REPOSITORY          | Filter: [ Search message, author, SHA, path...      ] [All Branches v] [CI v] |
 | H* |  Branches (local)   +-------------------------------------------------------------------------------+
@@ -153,14 +154,14 @@ Manage GitHub Actions runs, stream ANSI logs, re-run/cancel jobs, dispatch workf
 | M  |                       |  (x) #140 Persist keyring on Linux  feat/oauth-flow   1m48s  [Re-run failed]|
 |    | [+ New from template] +------------------------+----------------------------------------------------+
 |    |                       | JOBS (#142)            | LOGS: test-linux > Run cargo test     [Search Log] |
-|    |                       |  (v) lint-frontend 34s |  [00:12]   Compiling keel-core v0.4.0              |
+|    |                       |  (v) lint-frontend 34s |  [00:12]   Compiling railhead-core v0.4.0          |
 |    |                       |  (v) build-windows 2m  |  [00:41]   Running unittests src/lib.rs            |
 |    |                       |  (o) test-linux   1m12 |  [00:42]   test git::graph::lane_merge ... ok      |
 |    |                       |    v Checkout      3s  |  [00:42]   test git::diff::crlf_stage ... ok       |
 |    |                       |    v Setup Rust   18s  |  [00:43]   test forge::yaml::parse_inputs ... ok   |
 |    |                       |    o cargo test   51s  |  > Streaming live...             [Jump to Error]   |
 |    |                       |  ARTIFACTS (2)         |                                                    |
-|    |                       |   keel-win-x64.msi [v] |                                                    |
+|    |                       | railhead-x64.msi   [v] |                                                    |
 +----+-----------------------+------------------------+----------------------------------------------------+
 ```
 
@@ -196,12 +197,12 @@ Unified view for SemVer tagging, GitHub Releases with auto-generated changelogs 
 | M  |     v0.3.1            |                                                                             |
 |    |                       | Release Notes                           [Auto-generate from 14 commits]     |
 |    |  Packages (GHCR/npm)  | +-------------------------------------------------------------------------+ |
-|    |   keel-cli   0.4.0    | | ## What's Changed                                                       | |
-|    |   keel-img   0.4.0    | | - Add GitHub OAuth device flow login (#48)                              | |
+|    |  railhead-cli  0.4.0  | | ## What's Changed                                                       | |
+|    |  railhead-img  0.4.0  | | - Add GitHub OAuth device flow login (#48)                              | |
 |    |                       | | - Fix CRLF line-ending normalization during hunk staging (#45)          | |
 |    |                       | +-------------------------------------------------------------------------+ |
 |    |                       | Assets  (Drop .msi / .AppImage / .deb files here or [Attach from CI #142])  |
-|    |                       |   keel_0.5.0_x64.msi (11.8 MB)  [x]   keel_0.5.0_amd64.AppImage (13.1 MB)   |
+|    |                       | railhead_0.5.0_x64.msi (11.8 MB)[x] railhead_0.5.0_amd64.AppImage (13.1 MB) |
 |    |                       | [ ] Mark as pre-release   [x] Trigger release.yml workflow on tag push      |
 +----+-----------------------+-----------------------------------------------------------------------------+
 ```

@@ -1,10 +1,10 @@
 # Documentation Index
 
-Welcome to the documentation for **Keel** *(working codename)* — a cross-platform desktop Git Manager for Windows and Linux with built-in CI/CD Action workflow management, 3-way merge conflict resolution, and release/package publishing.
+Welcome to the documentation for **Railhead** *(alternate name candidate: Trellis)* — a cross-platform desktop Git Manager for Windows and Linux with built-in CI/CD Action workflow management, 3-way merge conflict resolution, and release/package publishing.
 
 ## Documents
 
-- **[Implementation Plan](./implementation-plan.md)** — Name candidates, desktop stack recommendation (Tauri v2 vs Electron), system architecture, hybrid Git engine, deterministic commit graph algorithm, 3-way merge resolver, CI/CD & release integration, phased roadmap, verification strategy, and open decisions.
+- **[Implementation Plan](./implementation-plan.md)** — Confirmed decisions (Railhead, Tauri v2 + Rust, GitHub-first CI/CD, CI-driven package publishing, OS-synced theme), system architecture, hybrid Git engine, deterministic commit graph algorithm, 3-way merge resolver, phased roadmap, and verification strategy.
 - **[UI Mock Plan](./ui-mock-plan.md)** — Visual design system (*"Draftsman's Instrument"*), design restraint principles, color & typography tokens (Slate Foundry dark & Drafting Vellum light), ASCII wireframes for all core screens, and keyboard-first shortcuts.
 
 ## Documentation Maintenance Policy
