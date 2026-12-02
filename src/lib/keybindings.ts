@@ -14,5 +14,5 @@ export interface PaletteAction {
   category: "Navigation" | "Repository" | "Git" | "Branch" | "Workbench";
   shortcut?: string;
   keywords?: string;
-  run: () => void | Promise<void>;
+  run: () => void | Promise<unknown>;
 }

@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { RepoModalMode, ThemeMode, ViewId } from "@/types/ipc";
+import type { ActiveModal, RepoModalMode, ThemeMode, ViewId } from "@/types/ipc";
 
 const THEME_STORAGE_KEY = "railhead.themeMode";
 
@@ -35,6 +35,7 @@ interface UiState {
   logDrawerOpen: boolean;
   commandPaletteOpen: boolean;
   repoModalMode: RepoModalMode;
+  activeModal: ActiveModal;
   setThemeMode: (mode: ThemeMode) => void;
   cycleThemeMode: () => void;
   setActiveView: (view: ViewId) => void;
@@ -45,6 +46,7 @@ interface UiState {
   setCommandPaletteOpen: (open: boolean) => void;
   toggleCommandPalette: () => void;
   setRepoModalMode: (mode: RepoModalMode) => void;
+  setActiveModal: (modal: ActiveModal) => void;
 }
 
 export const useUiStore = create<UiState>((set, get) => ({
@@ -54,6 +56,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   logDrawerOpen: false,
   commandPaletteOpen: false,
   repoModalMode: null,
+  activeModal: null,
 
   setThemeMode: (mode) => {
     try {
@@ -79,4 +82,5 @@ export const useUiStore = create<UiState>((set, get) => ({
   setCommandPaletteOpen: (commandPaletteOpen) => set({ commandPaletteOpen }),
   toggleCommandPalette: () => set((s) => ({ commandPaletteOpen: !s.commandPaletteOpen })),
   setRepoModalMode: (repoModalMode) => set({ repoModalMode }),
+  setActiveModal: (activeModal) => set({ activeModal }),
 }));

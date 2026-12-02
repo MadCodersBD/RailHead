@@ -95,3 +95,142 @@ export interface RecentRepo {
   name: string;
   lastOpened: number;
 }
+
+// --- Phase 2: Commit Graph, Diffs, Staging & Daily Git ---
+
+export interface CommitRefBadge {
+  name: string;
+  refType: "head" | "local" | "remote" | "tag";
+  isCurrent: boolean;
+}
+
+export interface LaneSegment {
+  col: number;
+  colorIdx: number;
+}
+
+export interface GraphEdge {
+  fromCol: number;
+  toCol: number;
+  colorIdx: number;
+  isMerge: boolean;
+}
+
+export interface GraphCommitRow {
+  oid: string;
+  shortOid: string;
+  parents: string[];
+  authorName: string;
+  authorEmail: string;
+  authorTime: number;
+  summary: string;
+  message: string;
+  refs: CommitRefBadge[];
+  col: number;
+  colorIdx: number;
+  laneCount: number;
+  incomingLanes: LaneSegment[];
+  outgoingLanes: LaneSegment[];
+  convergingEdges: GraphEdge[];
+  outgoingEdges: GraphEdge[];
+}
+
+export interface GraphQuery {
+  branch?: string | null;
+  search?: string | null;
+  pathFilter?: string | null;
+  sortByDate?: boolean;
+  limit?: number;
+}
+
+export interface CommitFileChange {
+  path: string;
+  oldPath: string | null;
+  status: string;
+  additions: number;
+  deletions: number;
+}
+
+export interface CommitDetail {
+  oid: string;
+  shortOid: string;
+  parents: string[];
+  authorName: string;
+  authorEmail: string;
+  authorTime: number;
+  committerName: string;
+  committerEmail: string;
+  committerTime: number;
+  summary: string;
+  message: string;
+  files: CommitFileChange[];
+}
+
+export interface FileStatusItem {
+  path: string;
+  oldPath: string | null;
+  statusCode: string;
+  staged: boolean;
+  unstaged: boolean;
+  untracked: boolean;
+  conflicted: boolean;
+}
+
+export interface WorkingTreeStatus {
+  staged: FileStatusItem[];
+  unstaged: FileStatusItem[];
+  conflicted: FileStatusItem[];
+}
+
+export interface DiffLine {
+  origin: "+" | "-" | " ";
+  oldLineno: number | null;
+  newLineno: number | null;
+  content: string;
+  lineIndex: number;
+}
+
+export interface DiffHunk {
+  index: number;
+  header: string;
+  oldStart: number;
+  oldLines: number;
+  newStart: number;
+  newLines: number;
+  lines: DiffLine[];
+}
+
+export interface FileDiff {
+  path: string;
+  oldPath: string | null;
+  isBinary: boolean;
+  isUntracked: boolean;
+  additions: number;
+  deletions: number;
+  hunks: DiffHunk[];
+}
+
+export interface RebaseCommitItem {
+  oid: string;
+  shortOid: string;
+  summary: string;
+  message: string;
+}
+
+export type RebaseAction = "pick" | "reword" | "squash" | "fixup" | "drop";
+
+export interface RebaseStep {
+  oid: string;
+  action: RebaseAction;
+  message?: string | null;
+}
+
+export type ActiveModal =
+  | { type: "branch-create"; startPoint?: string }
+  | { type: "branch-rename"; oldName: string }
+  | { type: "tag-create"; targetOid?: string }
+  | { type: "stash-create" }
+  | { type: "stash-preview"; index: number; message: string }
+  | { type: "reset-confirm"; oid: string; shortOid: string; summary: string }
+  | { type: "interactive-rebase"; baseOid: string; baseShortOid: string }
+  | null;

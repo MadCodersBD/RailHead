@@ -1,6 +1,6 @@
 # Railhead — Desktop Git Manager Implementation Plan
 
-> **Status:** Phase 1 Completed — Ready for Phase 2  
+> **Status:** Phase 2 Completed — Ready for Phase 3  
 > **App Name:** **Railhead** (CLI/binary: `railhead` · alternate preference noted: *Trellis*)  
 > **Target Platforms:** Windows & Linux (Desktop)
 
@@ -95,6 +95,8 @@ A pure `libgit2` implementation bypasses Git hooks (`pre-commit`, `husky`, `comm
 - **Command Audit Log Drawer**: Every write/network operation streams its exact `git ...` command and live stdout/stderr to a collapsible bottom drawer for full transparency and debugging.
 - **`git2` Crate Configuration**: `git2` uses `default-features = false` (pure bundled `libgit2` + `zlib`, no native OpenSSL/libssh2 dependency), while all remote network operations (`clone`, `fetch`, `pull`, `push`) execute through the `git` CLI subprocess.
 - **Phase 1 Tauri Commands Implemented**: `get_app_info`, `open_repo`, `close_repo`, `get_repo_summary_cmd`, `init_repo`, `clone_repo`, `git_fetch`, `git_pull`, `git_push`, `git_checkout`, `get_command_logs`, `clear_command_logs`.
+- **Phase 2 Tauri Commands & Modules Implemented**: `git/graph.rs`, `git/diff.rs`, `git/branches.rs` exposing `get_commit_graph`, `get_commit_detail`, `get_working_status`, `get_working_file_diff`, `get_commit_file_diff`, `get_stash_diff`, `commit_changes`, `get_last_commit_message`, `stage_files`, `unstage_files`, `stage_all`, `unstage_all`, `discard_file`, `apply_hunk_or_lines`, `create_branch`, `delete_branch`, `rename_branch`, `merge_branch`, `create_tag`, `delete_tag`, `create_stash`, `apply_stash`, `pop_stash`, `drop_stash`, `cherry_pick`, `revert_commit`, `reset_to_commit`, `get_rebase_commits`, `run_interactive_rebase`.
+- **Interactive Rebase Strategy**: `run_interactive_rebase` executes `pick`, `reword`, `squash`, `fixup`, and `drop` steps directly via `git checkout --detach`, `git cherry-pick`, and `git commit --amend -F -` instead of spawning MSYS2 `sh.exe` `GIT_SEQUENCE_EDITOR` scripts, ensuring reliable execution across Windows & Linux environments.
 
 ### 5.2 Deterministic Commit Graph Engine (Rust)
 
@@ -212,7 +214,7 @@ GitManager/
 | Phase | Deliverables | Status |
 | :--- | :--- | :--- |
 | **Phase 1: Foundation, Shell & Git Core** | Tauri v2 scaffold, theme tokens, 4-zone workbench shell, multi-repo tabs, Open/Clone/Init, streaming `git` CLI runner + Log Drawer, file watcher, `Ctrl+K` Command Palette. | Completed |
-| **Phase 2: Commit Graph & Daily Git** | Rust DAG lane engine + virtualized History Graph, Commit Detail & Diff, Changes workspace with **hunk & line staging**, Commit Composer (amend, conventional commits, hooks), Branches/Tags/Stashes/Remotes/Worktrees, Interactive Rebase modal. | Planned |
+| **Phase 2: Commit Graph & Daily Git** | Rust DAG lane engine + virtualized History Graph, Commit Detail & Diff, Changes workspace with **hunk & line staging**, Commit Composer (amend, conventional commits, hooks), Branches/Tags/Stashes/Remotes/Worktrees, Interactive Rebase modal. | Completed |
 | **Phase 3: Built-in 3-Way Merge Resolver** | Conflict state detection, Git index stage 1/2/3 extraction, 3-Way Merge Editor (Ours/Theirs/Base/Result), per-hunk resolve actions, Continue/Abort banner. | Planned |
 | **Phase 4: CI/CD Actions & Releases (GitHub)** | GitHub OAuth Device Flow + Keyring, Actions dashboard, live ANSI log streaming, dynamic `workflow_dispatch` modal, inline graph CI pips, YAML visual inspector, Releases composer (SemVer + changelog + assets), GHCR/Packages view, and CI-driven publish workflow triggers. | Planned |
 | **Phase 5: Polish, Packaging & Multi-Forge** | Image diff, blame view, keyboard navigation polish, 50k-commit perf profiling, Windows (`.msi`/`.exe`) + Linux (`.AppImage`/`.deb`/`.rpm`) release workflow, plus **GitLab CI & Gitea/Forgejo** `ForgeProvider` adapters. | Planned |
@@ -241,6 +243,6 @@ GitManager/
 
 ---
 
-## 9. Next Step — Phase 2 Ready
+## 9. Next Step — Phase 3 Ready
 
-Phase 1 (Tauri v2 scaffold, workbench shell, theme system, hybrid Git core, file watcher, and command audit log) is complete and verified. Ready to begin **Phase 2: Commit Graph & Daily Git** when approved.
+Phase 2 (Rust DAG lane engine, virtualized Rail Graph History view, Commit Detail & DiffViewer, Working Tree Changes with hunk/line staging, Commit Composer, Branch/Tag/Stash/Reset/Interactive Rebase modals) is complete and verified. Ready to begin **Phase 3: Built-in 3-Way Merge Resolver** when approved.

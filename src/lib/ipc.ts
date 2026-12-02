@@ -5,8 +5,15 @@ import type {
   AppInfo,
   CommandLogEntry,
   CommandOutputEvent,
+  CommitDetail,
+  FileDiff,
+  GraphCommitRow,
+  GraphQuery,
+  RebaseCommitItem,
+  RebaseStep,
   RepoFsChangedEvent,
   RepoSummary,
+  WorkingTreeStatus,
 } from "@/types/ipc";
 
 export function isTauriRuntime(): boolean {
@@ -52,6 +59,119 @@ export const ipc = {
     invoke("git_checkout", { repoPath, branchName }),
   getCommandLogs: (): Promise<CommandLogEntry[]> => invoke("get_command_logs"),
   clearCommandLogs: (): Promise<void> => invoke("clear_command_logs"),
+
+  // Phase 2: Commit graph, diffs, surgical staging & daily git
+  getCommitGraph: (repoPath: string, query?: GraphQuery): Promise<GraphCommitRow[]> =>
+    invoke("get_commit_graph", { repoPath, query: query ?? null }),
+  getCommitDetail: (repoPath: string, oid: string): Promise<CommitDetail> =>
+    invoke("get_commit_detail", { repoPath, oid }),
+  getWorkingStatus: (repoPath: string): Promise<WorkingTreeStatus> =>
+    invoke("get_working_status", { repoPath }),
+  getWorkingFileDiff: (
+    repoPath: string,
+    filePath: string,
+    staged: boolean,
+    ignoreWhitespace: boolean,
+  ): Promise<FileDiff> =>
+    invoke("get_working_file_diff", { repoPath, filePath, staged, ignoreWhitespace }),
+  getCommitFileDiff: (
+    repoPath: string,
+    oid: string,
+    filePath: string,
+    ignoreWhitespace: boolean,
+  ): Promise<FileDiff> =>
+    invoke("get_commit_file_diff", { repoPath, oid, filePath, ignoreWhitespace }),
+  getStashDiff: (repoPath: string, stashIndex: number): Promise<FileDiff[]> =>
+    invoke("get_stash_diff", { repoPath, stashIndex }),
+  commitChanges: (
+    repoPath: string,
+    message: string,
+    amend: boolean,
+    sign: boolean,
+  ): Promise<RepoSummary> =>
+    invoke("commit_changes", { repoPath, message, amend, sign }),
+  getLastCommitMessage: (repoPath: string): Promise<string> =>
+    invoke("get_last_commit_message", { repoPath }),
+  stageFiles: (repoPath: string, paths: string[]): Promise<RepoSummary> =>
+    invoke("stage_files", { repoPath, paths }),
+  unstageFiles: (repoPath: string, paths: string[]): Promise<RepoSummary> =>
+    invoke("unstage_files", { repoPath, paths }),
+  stageAll: (repoPath: string): Promise<RepoSummary> =>
+    invoke("stage_all", { repoPath }),
+  unstageAll: (repoPath: string): Promise<RepoSummary> =>
+    invoke("unstage_all", { repoPath }),
+  discardFile: (
+    repoPath: string,
+    filePath: string,
+    isUntracked: boolean,
+  ): Promise<RepoSummary> => invoke("discard_file", { repoPath, filePath, isUntracked }),
+  applyHunkOrLines: (
+    repoPath: string,
+    filePath: string,
+    hunkIndex: number,
+    selectedLines: number[] | null,
+    mode: "stage" | "unstage" | "discard",
+  ): Promise<RepoSummary> =>
+    invoke("apply_hunk_or_lines", {
+      repoPath,
+      filePath,
+      hunkIndex,
+      selectedLines,
+      mode,
+    }),
+  createBranch: (
+    repoPath: string,
+    name: string,
+    startPoint: string | null,
+    checkout: boolean,
+  ): Promise<RepoSummary> =>
+    invoke("create_branch", { repoPath, name, startPoint, checkout }),
+  deleteBranch: (repoPath: string, name: string, force: boolean): Promise<RepoSummary> =>
+    invoke("delete_branch", { repoPath, name, force }),
+  renameBranch: (
+    repoPath: string,
+    oldName: string,
+    newName: string,
+  ): Promise<RepoSummary> => invoke("rename_branch", { repoPath, oldName, newName }),
+  mergeBranch: (repoPath: string, branchName: string): Promise<RepoSummary> =>
+    invoke("merge_branch", { repoPath, branchName }),
+  createTag: (
+    repoPath: string,
+    name: string,
+    targetOid: string | null,
+    message: string | null,
+  ): Promise<RepoSummary> => invoke("create_tag", { repoPath, name, targetOid, message }),
+  deleteTag: (repoPath: string, name: string): Promise<RepoSummary> =>
+    invoke("delete_tag", { repoPath, name }),
+  createStash: (
+    repoPath: string,
+    message: string | null,
+    includeUntracked: boolean,
+    stagedOnly: boolean,
+  ): Promise<RepoSummary> =>
+    invoke("create_stash", { repoPath, message, includeUntracked, stagedOnly }),
+  applyStash: (repoPath: string, index: number): Promise<RepoSummary> =>
+    invoke("apply_stash", { repoPath, index }),
+  popStash: (repoPath: string, index: number): Promise<RepoSummary> =>
+    invoke("pop_stash", { repoPath, index }),
+  dropStash: (repoPath: string, index: number): Promise<RepoSummary> =>
+    invoke("drop_stash", { repoPath, index }),
+  cherryPick: (repoPath: string, oid: string): Promise<RepoSummary> =>
+    invoke("cherry_pick", { repoPath, oid }),
+  revertCommit: (repoPath: string, oid: string): Promise<RepoSummary> =>
+    invoke("revert_commit", { repoPath, oid }),
+  resetToCommit: (
+    repoPath: string,
+    oid: string,
+    mode: "soft" | "mixed" | "hard",
+  ): Promise<RepoSummary> => invoke("reset_to_commit", { repoPath, oid, mode }),
+  getRebaseCommits: (repoPath: string, baseOid: string): Promise<RebaseCommitItem[]> =>
+    invoke("get_rebase_commits", { repoPath, baseOid }),
+  runInteractiveRebase: (
+    repoPath: string,
+    baseOid: string,
+    steps: RebaseStep[],
+  ): Promise<RepoSummary> => invoke("run_interactive_rebase", { repoPath, baseOid, steps }),
 
   onCommandStarted: (cb: (entry: CommandLogEntry) => void): Promise<UnlistenFn> =>
     listen<CommandLogEntry>("git:command-started", (ev) => cb(ev.payload)),

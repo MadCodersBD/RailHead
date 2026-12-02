@@ -1,5 +1,8 @@
 import { X } from "lucide-react";
 import { useEffect } from "react";
+import { ChangesView } from "@/components/changes/ChangesView";
+import { HistoryView } from "@/components/history/HistoryView";
+import { ModalHost } from "@/components/modals/ModalHost";
 import { ActivityRail } from "@/components/shell/ActivityRail";
 import { CommandPalette } from "@/components/shell/CommandPalette";
 import { GitLogDrawer } from "@/components/shell/GitLogDrawer";
@@ -132,10 +135,14 @@ export function App() {
         {sidebarOpen && <RepoSidebar />}
 
         <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
-          {activeRepo ? (
-            <PhasePlaceholderView view={activeView} repo={activeRepo} />
-          ) : (
+          {!activeRepo ? (
             <WelcomeView />
+          ) : activeView === "history" ? (
+            <HistoryView repo={activeRepo} />
+          ) : activeView === "changes" ? (
+            <ChangesView repo={activeRepo} />
+          ) : (
+            <PhasePlaceholderView view={activeView} repo={activeRepo} />
           )}
         </main>
       </div>
@@ -143,6 +150,7 @@ export function App() {
       <GitLogDrawer />
       <CommandPalette />
       <RepoActionModal />
+      <ModalHost />
     </div>
   );
 }

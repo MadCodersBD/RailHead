@@ -8,7 +8,7 @@ use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use tauri::{AppHandle, Emitter};
-use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Command;
 use uuid::Uuid;
 
@@ -149,6 +149,17 @@ pub async fn run_git_streaming(
     repo_path: Option<&Path>,
     args: &[&str],
 ) -> Result<CommandLogEntry, AppError> {
+    run_git_with_stdin(app, log_store, repo_path, args, None, &[]).await
+}
+
+pub async fn run_git_with_stdin(
+    app: Option<&AppHandle>,
+    log_store: &CommandLogStore,
+    repo_path: Option<&Path>,
+    args: &[&str],
+    stdin_bytes: Option<&[u8]>,
+    extra_env: &[(&str, &str)],
+) -> Result<CommandLogEntry, AppError> {
     let git_bin = detect_git_binary();
     let id = Uuid::new_v4().to_string();
     let display_cmd = format!("git {}", args.join(" "));
@@ -177,7 +188,16 @@ pub async fn run_git_streaming(
     cmd.args(args)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
+        .stdin(if stdin_bytes.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .env("GIT_TERMINAL_PROMPT", "0");
+
+    for (key, value) in extra_env {
+        cmd.env(key, value);
+    }
 
     if let Some(dir) = repo_path {
         cmd.current_dir(dir);
@@ -198,6 +218,13 @@ pub async fn run_git_streaming(
         }
         AppError::GitCli(msg)
     })?;
+
+    if let Some(bytes) = stdin_bytes {
+        if let Some(mut child_stdin) = child.stdin.take() {
+            child_stdin.write_all(bytes).await?;
+            child_stdin.shutdown().await?;
+        }
+    }
 
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();

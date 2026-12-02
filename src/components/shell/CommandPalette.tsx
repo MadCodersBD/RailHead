@@ -1,6 +1,8 @@
 import { Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ipc } from "@/lib/ipc";
 import type { PaletteAction } from "@/lib/keybindings";
+import { useGitDataStore } from "@/stores/gitDataStore";
 import { useRepoStore } from "@/stores/repoStore";
 import { useUiStore } from "@/stores/uiStore";
 
@@ -13,7 +15,9 @@ export function CommandPalette() {
     toggleLogDrawer,
     cycleThemeMode,
     setRepoModalMode,
+    setActiveModal,
   } = useUiStore();
+  const { runRepoMutation } = useGitDataStore();
 
   const {
     openTabs,
@@ -130,6 +134,42 @@ export function CommandPalette() {
           shortcut: "Ctrl+Shift+P",
           run: () => pushRepo(),
         },
+        {
+          id: "git-stage-all",
+          label: "Stage all working changes",
+          category: "Git",
+          run: () =>
+            runRepoMutation(activeRepo.path, "Staging all changes…", () =>
+              ipc.stageAll(activeRepo.path),
+            ),
+        },
+        {
+          id: "git-unstage-all",
+          label: "Unstage all changes",
+          category: "Git",
+          run: () =>
+            runRepoMutation(activeRepo.path, "Unstaging all changes…", () =>
+              ipc.unstageAll(activeRepo.path),
+            ),
+        },
+        {
+          id: "git-branch-create",
+          label: "Create new branch…",
+          category: "Branch",
+          run: () => setActiveModal({ type: "branch-create" }),
+        },
+        {
+          id: "git-tag-create",
+          label: "Create new tag…",
+          category: "Git",
+          run: () => setActiveModal({ type: "tag-create" }),
+        },
+        {
+          id: "git-stash-create",
+          label: "Stash working changes…",
+          category: "Git",
+          run: () => setActiveModal({ type: "stash-create" }),
+        },
       );
 
       for (const b of activeRepo.localBranches) {
@@ -168,6 +208,8 @@ export function CommandPalette() {
     openTabs,
     pullRepo,
     pushRepo,
+    runRepoMutation,
+    setActiveModal,
     setActiveTab,
     setActiveView,
     setRepoModalMode,
