@@ -34,6 +34,7 @@ interface UiState {
   sidebarOpen: boolean;
   logDrawerOpen: boolean;
   commandPaletteOpen: boolean;
+  shortcutsModalOpen: boolean;
   repoModalMode: RepoModalMode;
   activeModal: ActiveModal;
   setThemeMode: (mode: ThemeMode) => void;
@@ -45,6 +46,8 @@ interface UiState {
   setLogDrawerOpen: (open: boolean) => void;
   setCommandPaletteOpen: (open: boolean) => void;
   toggleCommandPalette: () => void;
+  setShortcutsModalOpen: (open: boolean) => void;
+  toggleShortcutsModal: () => void;
   setRepoModalMode: (mode: RepoModalMode) => void;
   setActiveModal: (modal: ActiveModal) => void;
 }
@@ -55,6 +58,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   sidebarOpen: true,
   logDrawerOpen: false,
   commandPaletteOpen: false,
+  shortcutsModalOpen: false,
   repoModalMode: null,
   activeModal: null,
 
@@ -81,6 +85,8 @@ export const useUiStore = create<UiState>((set, get) => ({
   setLogDrawerOpen: (logDrawerOpen) => set({ logDrawerOpen }),
   setCommandPaletteOpen: (commandPaletteOpen) => set({ commandPaletteOpen }),
   toggleCommandPalette: () => set((s) => ({ commandPaletteOpen: !s.commandPaletteOpen })),
+  setShortcutsModalOpen: (shortcutsModalOpen) => set({ shortcutsModalOpen }),
+  toggleShortcutsModal: () => set((s) => ({ shortcutsModalOpen: !s.shortcutsModalOpen })),
   setRepoModalMode: (repoModalMode) => set({ repoModalMode }),
   setActiveModal: (activeModal) => set({ activeModal }),
 }));

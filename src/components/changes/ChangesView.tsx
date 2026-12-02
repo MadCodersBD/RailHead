@@ -21,6 +21,7 @@ export function ChangesView({ repo }: ChangesViewProps) {
     setDiffMode,
     toggleIgnoreWhitespace,
     loadWorkingStatus,
+    selectChangeFile,
     runRepoMutation,
   } = useGitDataStore();
 
@@ -33,6 +34,71 @@ export function ChangesView({ repo }: ChangesViewProps) {
     repo.stagedCount,
     repo.unstagedCount,
     repo.untrackedCount,
+  ]);
+
+  // Keyboard navigation: J / K moves across files, Space stages or unstages selected file
+  useEffect(() => {
+    const orderedFiles = [
+      ...workingStatus.unstaged.map((f) => ({ path: f.path, staged: false })),
+      ...workingStatus.staged.map((f) => ({ path: f.path, staged: true })),
+    ];
+    if (orderedFiles.length === 0) return;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      const key = e.key.toLowerCase();
+      if (key === "j" || key === "k") {
+        const curIdx = orderedFiles.findIndex(
+          (item) =>
+            item.path === selectedChangeFile?.path && item.staged === selectedChangeFile?.staged,
+        );
+        const nextIdx =
+          key === "j"
+            ? Math.min(curIdx + 1, orderedFiles.length - 1)
+            : Math.max(curIdx <= 0 ? 0 : curIdx - 1, 0);
+        const nextItem = orderedFiles[nextIdx];
+        if (nextItem) {
+          e.preventDefault();
+          void selectChangeFile(repo.path, nextItem);
+        }
+        return;
+      }
+
+      if (e.code === "Space" && selectedChangeFile) {
+        e.preventDefault();
+        const filePath = selectedChangeFile.path;
+        if (selectedChangeFile.staged) {
+          void runRepoMutation(repo.path, `Unstaging ${filePath}…`, () =>
+            ipc.unstageFiles(repo.path, [filePath]),
+          );
+        } else {
+          void runRepoMutation(repo.path, `Staging ${filePath}…`, () =>
+            ipc.stageFiles(repo.path, [filePath]),
+          );
+        }
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    repo.path,
+    runRepoMutation,
+    selectChangeFile,
+    selectedChangeFile,
+    workingStatus.staged,
+    workingStatus.unstaged,
   ]);
 
   return (
@@ -59,6 +125,7 @@ export function ChangesView({ repo }: ChangesViewProps) {
         onChangeDiffMode={setDiffMode}
         ignoreWhitespace={ignoreWhitespace}
         onToggleWhitespace={toggleIgnoreWhitespace}
+        repoPath={repo.path}
         interactive
         isStaged={selectedChangeFile?.staged ?? false}
         loading={loadingDiff}

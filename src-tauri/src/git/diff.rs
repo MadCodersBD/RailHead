@@ -1,8 +1,23 @@
 use crate::error::AppError;
 use crate::git::repository::discover_repo_root;
+use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
+use base64::Engine as _;
 use git2::{Diff, DiffOptions, Oid, Patch, Repository, Status, StatusOptions};
 use serde::Serialize;
 use std::path::Path;
+
+const MAX_IMAGE_DIFF_BYTES: usize = 10 * 1024 * 1024;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImageDiffData {
+    pub path: String,
+    pub mime_type: String,
+    pub old_data_uri: Option<String>,
+    pub new_data_uri: Option<String>,
+    pub old_bytes: usize,
+    pub new_bytes: usize,
+}
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -542,6 +557,130 @@ fn extract_delta_diff(diff: &Diff<'_>, idx: usize, fallback_path: &str) -> Resul
     })
 }
 
+pub fn image_mime_type(file_path: &str) -> Option<&'static str> {
+    let ext = Path::new(file_path)
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|s| s.to_ascii_lowercase())?;
+    match ext.as_str() {
+        "png" => Some("image/png"),
+        "jpg" | "jpeg" => Some("image/jpeg"),
+        "gif" => Some("image/gif"),
+        "webp" => Some("image/webp"),
+        "svg" => Some("image/svg+xml"),
+        "bmp" => Some("image/bmp"),
+        "ico" => Some("image/x-icon"),
+        _ => None,
+    }
+}
+
+pub fn is_image_extension(file_path: &str) -> bool {
+    image_mime_type(file_path).is_some()
+}
+
+fn encode_data_uri(mime: &str, bytes: &[u8]) -> Option<String> {
+    if bytes.is_empty() || bytes.len() > MAX_IMAGE_DIFF_BYTES {
+        return None;
+    }
+    Some(format!("data:{mime};base64,{}", BASE64_STANDARD.encode(bytes)))
+}
+
+fn read_tree_blob_bytes(
+    repo: &Repository,
+    tree: Option<&git2::Tree<'_>>,
+    norm_path: &str,
+) -> Option<Vec<u8>> {
+    let t = tree?;
+    let entry = t.get_path(Path::new(norm_path)).ok()?;
+    let blob = repo.find_blob(entry.id()).ok()?;
+    Some(blob.content().to_vec())
+}
+
+fn read_index_blob_bytes(repo: &Repository, norm_path: &str) -> Option<Vec<u8>> {
+    let index = repo.index().ok()?;
+    let entry = index.get_path(Path::new(norm_path), 0)?;
+    let blob = repo.find_blob(entry.id).ok()?;
+    Some(blob.content().to_vec())
+}
+
+pub fn get_working_image_diff(
+    repo_path: &str,
+    file_path: &str,
+    staged: bool,
+) -> Result<ImageDiffData, AppError> {
+    let root = discover_repo_root(repo_path)?;
+    let repo = Repository::open(&root)?;
+    let norm_path = file_path.replace('\\', "/");
+    let mime = image_mime_type(&norm_path).ok_or_else(|| {
+        AppError::InvalidPath(format!("Unsupported image format for diff: {norm_path}"))
+    })?;
+
+    let (old_bytes_vec, new_bytes_vec) = if staged {
+        let head_tree = repo.head().ok().and_then(|h| h.peel_to_tree().ok());
+        let old_b = read_tree_blob_bytes(&repo, head_tree.as_ref(), &norm_path);
+        let new_b = read_index_blob_bytes(&repo, &norm_path);
+        (old_b, new_b)
+    } else {
+        let old_b = read_index_blob_bytes(&repo, &norm_path);
+        let work_file = root.join(&norm_path);
+        let new_b = if work_file.is_file() {
+            std::fs::read(&work_file).ok()
+        } else {
+            None
+        };
+        (old_b, new_b)
+    };
+
+    let old_bytes = old_bytes_vec.as_ref().map_or(0, Vec::len);
+    let new_bytes = new_bytes_vec.as_ref().map_or(0, Vec::len);
+
+    Ok(ImageDiffData {
+        path: norm_path,
+        mime_type: mime.to_string(),
+        old_data_uri: old_bytes_vec.as_deref().and_then(|b| encode_data_uri(mime, b)),
+        new_data_uri: new_bytes_vec.as_deref().and_then(|b| encode_data_uri(mime, b)),
+        old_bytes,
+        new_bytes,
+    })
+}
+
+pub fn get_commit_image_diff(
+    repo_path: &str,
+    oid_str: &str,
+    file_path: &str,
+) -> Result<ImageDiffData, AppError> {
+    let root = discover_repo_root(repo_path)?;
+    let repo = Repository::open(&root)?;
+    let norm_path = file_path.replace('\\', "/");
+    let mime = image_mime_type(&norm_path).ok_or_else(|| {
+        AppError::InvalidPath(format!("Unsupported image format for diff: {norm_path}"))
+    })?;
+
+    let oid = Oid::from_str(oid_str.trim())?;
+    let commit = repo.find_commit(oid)?;
+    let commit_tree = commit.tree()?;
+    let parent_tree = if commit.parent_count() > 0 {
+        Some(commit.parent(0)?.tree()?)
+    } else {
+        None
+    };
+
+    let old_bytes_vec = read_tree_blob_bytes(&repo, parent_tree.as_ref(), &norm_path);
+    let new_bytes_vec = read_tree_blob_bytes(&repo, Some(&commit_tree), &norm_path);
+
+    let old_bytes = old_bytes_vec.as_ref().map_or(0, Vec::len);
+    let new_bytes = new_bytes_vec.as_ref().map_or(0, Vec::len);
+
+    Ok(ImageDiffData {
+        path: norm_path,
+        mime_type: mime.to_string(),
+        old_data_uri: old_bytes_vec.as_deref().and_then(|b| encode_data_uri(mime, b)),
+        new_data_uri: new_bytes_vec.as_deref().and_then(|b| encode_data_uri(mime, b)),
+        old_bytes,
+        new_bytes,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -644,5 +783,42 @@ mod tests {
         assert!(diff.is_untracked);
         assert_eq!(diff.additions, 2);
         assert_eq!(diff.hunks.len(), 1);
+    }
+
+    #[test]
+    fn png_image_diff_encodes_old_and_new_data_uris() {
+        let dir = TempDir::new().expect("temp");
+        let path_str = dir.path().to_string_lossy().to_string();
+        init_repository(&path_str, Some("main")).expect("init");
+        let repo = Repository::open(dir.path()).expect("open");
+
+        let old_png: Vec<u8> = vec![0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3];
+        let new_png: Vec<u8> = vec![0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 4, 5, 6, 7];
+
+        std::fs::write(dir.path().join("logo.png"), &old_png).expect("write old");
+        let mut idx = repo.index().expect("idx");
+        idx.add_path(Path::new("logo.png")).expect("add");
+        idx.write().expect("w");
+        let tree = repo.find_tree(idx.write_tree().unwrap()).unwrap();
+        let sig = Signature::now("Railhead", "dev@railhead.dev").unwrap();
+        repo.commit(Some("HEAD"), &sig, &sig, "add logo", &tree, &[])
+            .unwrap();
+
+        std::fs::write(dir.path().join("logo.png"), &new_png).expect("write new");
+
+        let img_diff = get_working_image_diff(&path_str, "logo.png", false).expect("img diff");
+        assert_eq!(img_diff.mime_type, "image/png");
+        assert_eq!(img_diff.old_bytes, old_png.len());
+        assert_eq!(img_diff.new_bytes, new_png.len());
+        assert!(img_diff
+            .old_data_uri
+            .as_deref()
+            .unwrap()
+            .starts_with("data:image/png;base64,"));
+        assert!(img_diff
+            .new_data_uri
+            .as_deref()
+            .unwrap()
+            .starts_with("data:image/png;base64,"));
     }
 }

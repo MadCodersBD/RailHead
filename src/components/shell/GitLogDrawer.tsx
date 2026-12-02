@@ -4,12 +4,22 @@ import { useRepoStore } from "@/stores/repoStore";
 import { useUiStore } from "@/stores/uiStore";
 
 export function GitLogDrawer() {
-  const { logDrawerOpen, toggleLogDrawer } = useUiStore();
-  const { auth, setAuthModalOpen } = useCiStore();
+  const { logDrawerOpen, toggleLogDrawer, setShortcutsModalOpen } = useUiStore();
+  const { auth, authByProvider, forgeInfoByRepo, setAuthModalOpen } = useCiStore();
   const { commandLogs, clearLogs, activeRepoPath, summaries, appInfo, busyAction } =
     useRepoStore();
 
   const activeRepo = activeRepoPath ? summaries[activeRepoPath] : undefined;
+  const activeForge = activeRepoPath ? forgeInfoByRepo[activeRepoPath] : undefined;
+  const activeForgeKind =
+    activeForge && activeForge.kind !== "unknown" ? activeForge.kind : "gitHub";
+  const activeForgeAuth = authByProvider[activeForgeKind] ?? auth;
+  const forgeLabel =
+    activeForgeKind === "gitLab"
+      ? "GitLab"
+      : activeForgeKind === "forgejo"
+        ? "Forgejo"
+        : "GitHub";
   const lastLog = commandLogs[commandLogs.length - 1];
 
   return (
@@ -157,16 +167,27 @@ export function GitLogDrawer() {
           <button
             type="button"
             onClick={() => setAuthModalOpen(true)}
-            title="Configure GitHub authentication (OS Keyring)"
+            title={`Configure ${forgeLabel} authentication (OS Keyring)`}
             className="flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-white/5"
             style={{
-              color: auth.connected ? "var(--sem-added)" : "var(--ink-secondary)",
+              color: activeForgeAuth.connected ? "var(--sem-added)" : "var(--ink-secondary)",
             }}
           >
             <ShieldCheck className="h-3 w-3" />
             <span>
-              {auth.connected ? `GitHub: @${auth.username ?? "connected"}` : "GitHub: Sign in"}
+              {activeForgeAuth.connected
+                ? `${forgeLabel}: @${activeForgeAuth.username ?? "connected"}`
+                : `${forgeLabel}: Sign in`}
             </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShortcutsModalOpen(true)}
+            title="Keyboard shortcuts (?)"
+            className="font-mono-tabular rounded px-1.5 py-0.5 hover:bg-white/5"
+            style={{ color: "var(--ink-muted)" }}
+          >
+            ?
           </button>
           {appInfo && (
             <span className="font-mono-tabular hidden sm:inline" style={{ color: "var(--ink-muted)" }}>

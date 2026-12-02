@@ -300,6 +300,7 @@ export interface ForgeAuthStatus {
   username: string | null;
   avatarUrl: string | null;
   scopes: string[];
+  host?: string | null;
 }
 
 export interface DeviceFlowStart {
@@ -468,4 +469,34 @@ export interface WorkflowTemplate {
   fileName: string;
   description: string;
   content: string;
+}
+
+// --- Phase 5: Image Diff & Git Blame ---
+
+export interface ImageDiffData {
+  path: string;
+  mimeType: string;
+  oldDataUri: string | null;
+  newDataUri: string | null;
+  oldBytes: number;
+  newBytes: number;
+}
+
+export interface BlameLine {
+  lineNumber: number;
+  oid: string;
+  shortOid: string;
+  authorName: string;
+  authorEmail: string;
+  authorTime: number;
+  summary: string;
+  content: string;
+  isHunkStart: boolean;
+  heatBucket: number;
+}
+
+export interface FileBlameResult {
+  path: string;
+  commitOid: string | null;
+  lines: BlameLine[];
 }

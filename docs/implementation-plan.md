@@ -1,6 +1,6 @@
 # Railhead — Desktop Git Manager Implementation Plan
 
-> **Status:** Phase 4 Completed — Ready for Phase 5  
+> **Status:** All Phases Completed (v0.1.0)  
 > **App Name:** **Railhead** (CLI/binary: `railhead` · alternate preference noted: *Trellis*)  
 > **Target Platforms:** Windows & Linux (Desktop)
 
@@ -114,6 +114,7 @@ A pure `libgit2` implementation bypasses Git hooks (`pre-commit`, `husky`, `comm
 - **Supports per-hunk `Accept Ours`, `Accept Theirs`, `Accept Both`, direct manual editing in Raw mode, conflict counter, `Mark Resolved` (`git add`), binary/delete-modify fallbacks, and `Continue` / `Abort`.**
 - **Phase 3 Tauri Commands & Modules Implemented**: `git/merge.rs` and `commands/merge_cmds.rs` exposing `get_conflict_state`, `get_conflict_file`, `resolve_conflict_file`, `use_conflict_side`, `continue_operation`, and `abort_operation`.
 - **Phase 4 Tauri Commands & Modules Implemented**: `forge/mod.rs`, `forge/auth.rs`, `forge/github.rs`, `forge/workflow_yaml.rs`, and `commands/forge_cmds.rs` exposing `detect_forge_repo`, `forge_get_auth_status`, `forge_save_pat`, `forge_start_device_flow`, `forge_poll_device_flow`, `forge_logout`, `forge_list_workflows`, `forge_list_runs`, `forge_list_run_jobs`, `forge_get_job_logs`, `forge_dispatch_workflow`, `forge_rerun_workflow`, `forge_rerun_failed_jobs`, `forge_cancel_run`, `forge_list_artifacts`, `forge_download_artifact`, `forge_get_commit_ci_statuses`, `forge_list_local_workflows`, `forge_save_local_workflow`, `forge_get_workflow_templates`, `forge_list_releases`, `forge_create_release`, `forge_update_release`, `forge_delete_release`, `forge_upload_release_asset`, `forge_generate_release_notes`, and `forge_list_packages`.
+- **Phase 5 Tauri Commands & Modules Implemented**: `git/blame.rs`, `git/diff.rs` (image diff), `git/graph.rs` (50k-commit lane optimization), `forge/gitlab.rs`, `forge/forgejo.rs`, multi-forge `forge/auth.rs`, `.github/workflows/ci.yml`, and `.github/workflows/release.yml`, exposing `get_working_image_diff`, `get_commit_image_diff`, `get_file_blame`, `forge_get_all_auth_statuses`, `forge_save_provider_pat`, and `forge_logout_provider`.
 
 ### 5.4 CI/CD Action Workflows & Package Releases
 
@@ -219,7 +220,7 @@ GitManager/
 | **Phase 2: Commit Graph & Daily Git** | Rust DAG lane engine + virtualized History Graph, Commit Detail & Diff, Changes workspace with **hunk & line staging**, Commit Composer (amend, conventional commits, hooks), Branches/Tags/Stashes/Remotes/Worktrees, Interactive Rebase modal. | Completed |
 | **Phase 3: Built-in 3-Way Merge Resolver** | Conflict state detection, Git index stage 1/2/3 extraction, 3-Way Merge Editor (Ours/Theirs/Base/Result), per-hunk resolve actions, Continue/Abort banner. | Completed |
 | **Phase 4: CI/CD Actions & Releases (GitHub)** | GitHub OAuth Device Flow + Keyring, Actions dashboard, live ANSI log streaming, dynamic `workflow_dispatch` modal, inline graph CI pips, YAML visual inspector, Releases composer (SemVer + changelog + assets), GHCR/Packages view, and CI-driven publish workflow triggers. | Completed |
-| **Phase 5: Polish, Packaging & Multi-Forge** | Image diff, blame view, keyboard navigation polish, 50k-commit perf profiling, Windows (`.msi`/`.exe`) + Linux (`.AppImage`/`.deb`/`.rpm`) release workflow, plus **GitLab CI & Gitea/Forgejo** `ForgeProvider` adapters. | Planned |
+| **Phase 5: Polish, Packaging & Multi-Forge** | Image diff, blame view, keyboard navigation polish, 50k-commit perf profiling, Windows (`.msi`/`.exe`) + Linux (`.AppImage`/`.deb`/`.rpm`) release workflow, plus **GitLab CI & Gitea/Forgejo** `ForgeProvider` adapters. | Completed |
 
 ---
 
@@ -245,6 +246,6 @@ GitManager/
 
 ---
 
-## 9. Next Step — Phase 5 Ready
+## 9. Completion Summary — Phases 1–5 Complete
 
-Phase 4 (GitHub Forge provider, OAuth Device Flow & PAT + OS Keyring auth, Actions dashboard with live ANSI log viewer & artifact downloads, dynamic `workflow_dispatch` modal, YAML workflow inspector/templates, inline commit graph CI pips, SemVer Releases composer with auto-notes & asset uploads, and GHCR packages viewer) is complete and verified. Ready to begin **Phase 5: Polish, Packaging & Multi-Forge** when approved.
+All five roadmap phases are complete and verified: Foundation & Shell (Phase 1), Commit Graph & Daily Git (Phase 2), Built-in 3-Way Merge Conflict Resolver (Phase 3), GitHub Actions & Releases (Phase 4), and Image Diff, Git Blame, Keyboard Shortcuts Polish, 50k-Commit DAG Optimization, Cross-Platform CI/Release Workflows, and GitLab CI / Gitea / Forgejo Multi-Forge Adapters (Phase 5).

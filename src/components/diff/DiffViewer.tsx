@@ -1,6 +1,19 @@
-import { Columns2, Rows3 } from "lucide-react";
+import { Columns2, History, Rows3 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import type { DiffHunk, DiffLine, FileDiff } from "@/types/ipc";
+import { BlameModal } from "@/components/diff/BlameModal";
+import { ImageDiffViewer } from "@/components/diff/ImageDiffViewer";
+import { extractErrorMessage, ipc, isTauriRuntime } from "@/lib/ipc";
+import { useGitDataStore } from "@/stores/gitDataStore";
+import { useUiStore } from "@/stores/uiStore";
+import type { DiffHunk, DiffLine, FileBlameResult, FileDiff, ImageDiffData } from "@/types/ipc";
+
+const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "ico"]);
+
+function isImageFile(path: string): boolean {
+  const dot = path.lastIndexOf(".");
+  if (dot < 0) return false;
+  return IMAGE_EXTENSIONS.has(path.slice(dot + 1).toLowerCase());
+}
 
 interface DiffViewerProps {
   diff: FileDiff | null;
@@ -8,6 +21,8 @@ interface DiffViewerProps {
   onChangeDiffMode: (mode: "unified" | "split") => void;
   ignoreWhitespace: boolean;
   onToggleWhitespace: () => void;
+  repoPath?: string;
+  commitOid?: string | null;
   interactive?: boolean;
   isStaged?: boolean;
   loading?: boolean;
@@ -70,6 +85,8 @@ export function DiffViewer({
   onChangeDiffMode,
   ignoreWhitespace,
   onToggleWhitespace,
+  repoPath,
+  commitOid,
   interactive = false,
   isStaged = false,
   loading = false,
@@ -77,10 +94,65 @@ export function DiffViewer({
 }: DiffViewerProps) {
   // Selected line indices keyed by hunkIndex -> Set<lineIndex>
   const [selectedByHunk, setSelectedByHunk] = useState<Record<number, number[]>>({});
+  const [imageDiff, setImageDiff] = useState<ImageDiffData | null>(null);
+  const [loadingImage, setLoadingImage] = useState(false);
+
+  const [blameOpen, setBlameOpen] = useState(false);
+  const [blameResult, setBlameResult] = useState<FileBlameResult | null>(null);
+  const [loadingBlame, setLoadingBlame] = useState(false);
+  const [blameError, setBlameError] = useState<string | null>(null);
 
   useEffect(() => {
     setSelectedByHunk({});
   }, [diff?.path, isStaged]);
+
+  useEffect(() => {
+    if (!diff || !diff.isBinary || !isImageFile(diff.path) || !repoPath || !isTauriRuntime()) {
+      setImageDiff(null);
+      setLoadingImage(false);
+      return;
+    }
+
+    let cancelled = false;
+    setLoadingImage(true);
+    const req = commitOid
+      ? ipc.getCommitImageDiff(repoPath, commitOid, diff.path)
+      : ipc.getWorkingImageDiff(repoPath, diff.path, isStaged);
+
+    void req
+      .then((res) => {
+        if (!cancelled) {
+          setImageDiff(res);
+          setLoadingImage(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setImageDiff(null);
+          setLoadingImage(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [commitOid, diff?.isBinary, diff?.path, isStaged, repoPath]);
+
+  const handleOpenBlame = async () => {
+    if (!diff || !repoPath) return;
+    setBlameOpen(true);
+    setBlameError(null);
+    if (!isTauriRuntime()) return;
+    setLoadingBlame(true);
+    try {
+      const res = await ipc.getFileBlame(repoPath, diff.path, commitOid ?? null);
+      setBlameResult(res);
+      setLoadingBlame(false);
+    } catch (err) {
+      setBlameError(extractErrorMessage(err));
+      setLoadingBlame(false);
+    }
+  };
 
   const splitHunks = useMemo(() => {
     if (!diff || diffMode !== "split") return [];
@@ -138,6 +210,20 @@ export function DiffViewer({
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
+          {repoPath && !diff.isBinary && !diff.isUntracked && (
+            <button
+              type="button"
+              onClick={() => void handleOpenBlame()}
+              className="flex items-center gap-1 rounded-[4px] border px-2 py-1 text-[11px] hover:bg-white/5"
+              style={{
+                borderColor: "var(--border-hairline)",
+                color: "var(--ink-secondary)",
+              }}
+            >
+              <History className="h-3 w-3" />
+              <span>Blame</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={onToggleWhitespace}
@@ -189,9 +275,23 @@ export function DiffViewer({
       {/* Diff body */}
       <div className="font-mono-tabular flex-1 overflow-auto text-[12px] leading-[1.55]">
         {diff.isBinary ? (
-          <div className="p-6 text-center text-xs" style={{ color: "var(--ink-muted)" }}>
-            Binary file modified — text diff is unavailable.
-          </div>
+          isImageFile(diff.path) ? (
+            loadingImage ? (
+              <div className="p-6 text-center text-xs" style={{ color: "var(--ink-muted)" }}>
+                Loading image diff…
+              </div>
+            ) : imageDiff ? (
+              <ImageDiffViewer imageDiff={imageDiff} />
+            ) : (
+              <div className="p-6 text-center text-xs" style={{ color: "var(--ink-muted)" }}>
+                Binary image file modified — preview unavailable.
+              </div>
+            )
+          ) : (
+            <div className="p-6 text-center text-xs" style={{ color: "var(--ink-muted)" }}>
+              Binary file modified — text diff is unavailable.
+            </div>
+          )
         ) : diff.hunks.length === 0 ? (
           <div className="p-6 text-center text-xs" style={{ color: "var(--ink-muted)" }}>
             No textual differences (file may be empty or whitespace-only).
@@ -356,6 +456,20 @@ export function DiffViewer({
           </div>
         )}
       </div>
+
+      <BlameModal
+        open={blameOpen}
+        blame={blameResult}
+        loading={loadingBlame}
+        error={blameError}
+        onClose={() => setBlameOpen(false)}
+        onJumpToCommit={(oid) => {
+          setBlameOpen(false);
+          if (!repoPath) return;
+          useUiStore.getState().setActiveView("history");
+          void useGitDataStore.getState().selectCommit(repoPath, oid);
+        }}
+      />
     </div>
   );
 }

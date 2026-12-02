@@ -1,7 +1,8 @@
 use crate::error::AppError;
+use crate::git::blame::{self, FileBlameResult};
 use crate::git::branches::{self, RebaseCommitItem, RebaseStep};
 use crate::git::cli::{run_git_streaming, CommandLogEntry, CommandLogStore};
-use crate::git::diff::{self, FileDiff, WorkingTreeStatus};
+use crate::git::diff::{self, FileDiff, ImageDiffData, WorkingTreeStatus};
 use crate::git::graph::{self, CommitDetail, GraphCommitRow, GraphQuery};
 use crate::git::repository::{
     discover_repo_root, get_repo_summary, init_repository, RepoSummary,
@@ -490,4 +491,31 @@ pub async fn run_interactive_rebase(
 ) -> Result<RepoSummary, AppError> {
     branches::run_interactive_rebase(Some(&app), &log_store, &repo_path, &base_oid, steps).await?;
     get_repo_summary(&repo_path)
+}
+
+#[tauri::command]
+pub async fn get_working_image_diff(
+    repo_path: String,
+    file_path: String,
+    staged: bool,
+) -> Result<ImageDiffData, AppError> {
+    diff::get_working_image_diff(&repo_path, &file_path, staged)
+}
+
+#[tauri::command]
+pub async fn get_commit_image_diff(
+    repo_path: String,
+    oid: String,
+    file_path: String,
+) -> Result<ImageDiffData, AppError> {
+    diff::get_commit_image_diff(&repo_path, &oid, &file_path)
+}
+
+#[tauri::command]
+pub async fn get_file_blame(
+    repo_path: String,
+    file_path: String,
+    commit_oid: Option<String>,
+) -> Result<FileBlameResult, AppError> {
+    blame::get_file_blame(&repo_path, &file_path, commit_oid.as_deref())
 }

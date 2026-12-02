@@ -86,6 +86,7 @@ function StatusIcon({
 export function ActionsView({ repo }: ActionsViewProps) {
   const {
     auth,
+    authByProvider,
     forgeInfoByRepo,
     workflows,
     localWorkflows,
@@ -120,6 +121,15 @@ export function ActionsView({ repo }: ActionsViewProps) {
   }>({ open: false, workflow: null });
 
   const forgeInfo = forgeInfoByRepo[repo.path];
+  const isSupportedForge = Boolean(forgeInfo && forgeInfo.kind !== "unknown");
+  const activeForgeAuth =
+    (forgeInfo ? authByProvider[forgeInfo.kind] : undefined) ?? auth;
+  const providerDisplayName =
+    forgeInfo?.kind === "gitLab"
+      ? "GitLab CI"
+      : forgeInfo?.kind === "forgejo"
+        ? "Forgejo Actions"
+        : "GitHub Actions";
 
   useEffect(() => {
     void loadActionsData(repo.path);
@@ -220,7 +230,7 @@ export function ActionsView({ repo }: ActionsViewProps) {
                 className="px-2.5 py-1 text-[10.5px] font-medium"
                 style={{ color: "var(--ink-muted)" }}
               >
-                GitHub Actions
+                {providerDisplayName}
               </div>
               {workflows.map((wf) => {
                 const isSelected = selectedWorkflowId === wf.id;
@@ -311,7 +321,7 @@ export function ActionsView({ repo }: ActionsViewProps) {
             <button
               type="button"
               onClick={() => setDispatchOpen(true)}
-              disabled={!forgeInfo || forgeInfo.kind !== "gitHub"}
+              disabled={!isSupportedForge}
               className="flex items-center gap-1 rounded-[4px] px-2.5 py-1 text-xs font-medium text-white disabled:opacity-40"
               style={{ backgroundColor: "var(--accent-primary)" }}
             >
@@ -352,12 +362,16 @@ export function ActionsView({ repo }: ActionsViewProps) {
               onClick={() => setAuthModalOpen(true)}
               className="flex items-center gap-1 rounded-[4px] border px-2 py-1 text-xs hover:bg-white/5"
               style={{
-                borderColor: auth.connected ? "var(--sem-added)" : "var(--border-hairline)",
-                color: auth.connected ? "var(--sem-added)" : "var(--ink-secondary)",
+                borderColor: activeForgeAuth.connected ? "var(--sem-added)" : "var(--border-hairline)",
+                color: activeForgeAuth.connected ? "var(--sem-added)" : "var(--ink-secondary)",
               }}
             >
               <ShieldCheck className="h-3.5 w-3.5" />
-              <span>{auth.connected ? `@${auth.username ?? "connected"}` : "Sign in"}</span>
+              <span>
+                {activeForgeAuth.connected
+                  ? `@${activeForgeAuth.username ?? "connected"}`
+                  : "Sign in"}
+              </span>
             </button>
           </div>
         </div>
@@ -382,15 +396,15 @@ export function ActionsView({ repo }: ActionsViewProps) {
           </div>
         )}
 
-        {!forgeInfo || forgeInfo.kind !== "gitHub" ? (
+        {!isSupportedForge ? (
           <div
             className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-xs"
             style={{ color: "var(--ink-secondary)" }}
           >
             <p className="font-medium" style={{ color: "var(--ink-primary)" }}>
               {forgeInfo
-                ? `Detected ${forgeInfo.kind} remote (${forgeInfo.remoteUrl}).`
-                : "No GitHub remote detected for this repository."}
+                ? `Detected unsupported remote (${forgeInfo.remoteUrl}).`
+                : "No supported GitHub, GitLab, or Forgejo remote detected for this repository."}
             </p>
             <p className="max-w-md" style={{ color: "var(--ink-muted)" }}>
               GitHub Actions is supported in Phase 4. You can still inspect or create local{" "}

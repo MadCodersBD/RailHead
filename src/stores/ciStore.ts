@@ -4,6 +4,7 @@ import type {
   CommitCiStatus,
   CreateReleaseInput,
   ForgeAuthStatus,
+  ForgeKind,
   LocalWorkflowFile,
   PackageInfo,
   ReleaseInfo,
@@ -17,6 +18,7 @@ import type {
 
 interface CiState {
   auth: ForgeAuthStatus;
+  authByProvider: Partial<Record<ForgeKind, ForgeAuthStatus>>;
   authModalOpen: boolean;
   forgeInfoByRepo: Record<string, RepoForgeInfo | null>;
   workflows: WorkflowSummary[];
@@ -47,8 +49,15 @@ interface CiState {
   clearActionError: () => void;
 
   loadAuthStatus: () => Promise<void>;
+  loadAllAuthStatuses: () => Promise<void>;
   savePat: (token: string) => Promise<boolean>;
+  saveProviderPat: (
+    provider: ForgeKind,
+    host: string | null,
+    token: string,
+  ) => Promise<boolean>;
   logout: () => Promise<void>;
+  logoutProvider: (provider: ForgeKind) => Promise<void>;
   detectForge: (repoPath: string) => Promise<RepoForgeInfo | null>;
   loadActionsData: (repoPath: string, workflowId?: number | null) => Promise<void>;
   selectRun: (repoPath: string, runId: number | null) => Promise<void>;
@@ -105,6 +114,7 @@ const DEFAULT_AUTH: ForgeAuthStatus = {
 
 export const useCiStore = create<CiState>((set, get) => ({
   auth: DEFAULT_AUTH,
+  authByProvider: { gitHub: DEFAULT_AUTH },
   authModalOpen: false,
   forgeInfoByRepo: {},
   workflows: [],
@@ -138,19 +148,46 @@ export const useCiStore = create<CiState>((set, get) => ({
     if (!isTauriRuntime()) return;
     set({ loadingAuth: true });
     try {
-      const auth = await ipc.forgeGetAuthStatus();
-      set({ auth, loadingAuth: false });
+      const list = await ipc.forgeGetAllAuthStatuses();
+      const map: Partial<Record<ForgeKind, ForgeAuthStatus>> = {};
+      for (const item of list) {
+        map[item.provider] = item;
+      }
+      const gh = map.gitHub ?? DEFAULT_AUTH;
+      set({ auth: gh, authByProvider: map, loadingAuth: false });
     } catch {
-      set({ loadingAuth: false });
+      try {
+        const auth = await ipc.forgeGetAuthStatus();
+        set((s) => ({
+          auth,
+          authByProvider: { ...s.authByProvider, gitHub: auth },
+          loadingAuth: false,
+        }));
+      } catch {
+        set({ loadingAuth: false });
+      }
     }
   },
 
+  loadAllAuthStatuses: async () => {
+    await get().loadAuthStatus();
+  },
+
   savePat: async (token) => {
+    return get().saveProviderPat("gitHub", null, token);
+  },
+
+  saveProviderPat: async (provider, host, token) => {
     if (!isTauriRuntime()) return false;
     set({ loadingAuth: true, actionError: null });
     try {
-      const auth = await ipc.forgeSavePat(token);
-      set({ auth, loadingAuth: false, authModalOpen: false });
+      const status = await ipc.forgeSaveProviderPat(provider, host, token);
+      set((s) => ({
+        auth: provider === "gitHub" ? status : s.auth,
+        authByProvider: { ...s.authByProvider, [provider]: status },
+        loadingAuth: false,
+        authModalOpen: false,
+      }));
       return true;
     } catch (err) {
       set({ loadingAuth: false, actionError: extractErrorMessage(err) });
@@ -159,10 +196,25 @@ export const useCiStore = create<CiState>((set, get) => ({
   },
 
   logout: async () => {
+    await get().logoutProvider("gitHub");
+  },
+
+  logoutProvider: async (provider) => {
     if (!isTauriRuntime()) return;
     try {
-      await ipc.forgeLogout();
-      set({ auth: DEFAULT_AUTH });
+      await ipc.forgeLogoutProvider(provider);
+      const disconnected: ForgeAuthStatus = {
+        connected: false,
+        provider,
+        username: null,
+        avatarUrl: null,
+        scopes: [],
+        host: null,
+      };
+      set((s) => ({
+        auth: provider === "gitHub" ? DEFAULT_AUTH : s.auth,
+        authByProvider: { ...s.authByProvider, [provider]: disconnected },
+      }));
     } catch (err) {
       set({ actionError: extractErrorMessage(err) });
     }
@@ -201,7 +253,7 @@ export const useCiStore = create<CiState>((set, get) => ({
 
       const forgeInfo =
         get().forgeInfoByRepo[repoPath] ?? (await get().detectForge(repoPath));
-      if (!forgeInfo || forgeInfo.kind !== "gitHub") {
+      if (!forgeInfo || forgeInfo.kind === "unknown") {
         set({
           workflows: [],
           runs: [],
@@ -382,7 +434,7 @@ export const useCiStore = create<CiState>((set, get) => ({
     try {
       const info =
         get().forgeInfoByRepo[repoPath] ?? (await get().detectForge(repoPath));
-      if (!info || info.kind !== "gitHub") return;
+      if (!info || info.kind === "unknown") return;
       const map = await ipc.forgeGetCommitCiStatuses(repoPath);
       set((s) => ({
         commitCiByRepo: { ...s.commitCiByRepo, [repoPath]: map },
@@ -398,7 +450,7 @@ export const useCiStore = create<CiState>((set, get) => ({
     try {
       const info =
         get().forgeInfoByRepo[repoPath] ?? (await get().detectForge(repoPath));
-      if (!info || info.kind !== "gitHub") {
+      if (!info || info.kind === "unknown") {
         set({ releases: [], packages: [], loadingReleases: false });
         return;
       }

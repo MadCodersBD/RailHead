@@ -3,28 +3,65 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useState, type FormEvent } from "react";
 import { extractErrorMessage, ipc, isTauriRuntime } from "@/lib/ipc";
 import { useCiStore } from "@/stores/ciStore";
-import type { DeviceFlowStart } from "@/types/ipc";
+import type { DeviceFlowStart, ForgeKind } from "@/types/ipc";
+
+const PROVIDERS: Array<{
+  kind: ForgeKind;
+  label: string;
+  defaultHost: string;
+  tokenPlaceholder: string;
+  scopesHint: string;
+}> = [
+  {
+    kind: "gitHub",
+    label: "GitHub",
+    defaultHost: "github.com",
+    tokenPlaceholder: "ghp_... or github_pat_...",
+    scopesHint: "repo, workflow, read:packages",
+  },
+  {
+    kind: "gitLab",
+    label: "GitLab",
+    defaultHost: "gitlab.com",
+    tokenPlaceholder: "glpat-...",
+    scopesHint: "api, read_repository, write_repository",
+  },
+  {
+    kind: "forgejo",
+    label: "Gitea / Forgejo",
+    defaultHost: "codeberg.org",
+    tokenPlaceholder: "token...",
+    scopesHint: "read:repository, write:repository, read:package",
+  },
+];
 
 export function ForgeAuthModal() {
   const {
     auth,
+    authByProvider,
     authModalOpen,
     loadingAuth,
     actionError,
     setAuthModalOpen,
-    savePat,
-    logout,
+    saveProviderPat,
+    logoutProvider,
     loadAuthStatus,
     clearActionError,
   } = useCiStore();
 
+  const [provider, setProvider] = useState<ForgeKind>("gitHub");
   const [tab, setTab] = useState<"pat" | "device">("pat");
+  const [hostInput, setHostInput] = useState("github.com");
   const [patInput, setPatInput] = useState("");
   const [clientId, setClientId] = useState("");
   const [deviceStart, setDeviceStart] = useState<DeviceFlowStart | null>(null);
   const [pollStatus, setPollStatus] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
+
+  const providerMeta = PROVIDERS.find((p) => p.kind === provider) ?? PROVIDERS[0];
+  const providerAuth =
+    authByProvider[provider] ?? (provider === "gitHub" ? auth : undefined);
 
   useEffect(() => {
     if (!authModalOpen) {
@@ -34,6 +71,15 @@ export function ForgeAuthModal() {
       setCopiedCode(false);
     }
   }, [authModalOpen]);
+
+  useEffect(() => {
+    setHostInput(providerAuth?.host || providerMeta.defaultHost);
+    if (provider !== "gitHub" && tab === "device") {
+      setTab("pat");
+    }
+    setLocalError(null);
+    clearActionError();
+  }, [provider]);
 
   useEffect(() => {
     if (!authModalOpen || !deviceStart || !isTauriRuntime()) return;
@@ -98,10 +144,14 @@ export function ForgeAuthModal() {
     setLocalError(null);
     const trimmed = patInput.trim();
     if (!trimmed) {
-      setLocalError("Enter a GitHub Personal Access Token.");
+      setLocalError(`Enter a ${providerMeta.label} Personal Access Token.`);
       return;
     }
-    const ok = await savePat(trimmed);
+    const ok = await saveProviderPat(
+      provider,
+      provider === "gitHub" ? null : hostInput.trim() || providerMeta.defaultHost,
+      trimmed,
+    );
     if (ok) {
       setPatInput("");
     }
@@ -149,7 +199,7 @@ export function ForgeAuthModal() {
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Connect GitHub Account"
+      aria-label="Connect Forge Account"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) handleClose();
@@ -169,7 +219,7 @@ export function ForgeAuthModal() {
           <div className="flex items-center gap-2">
             <ShieldCheck className="h-4 w-4" style={{ color: "var(--accent-primary)" }} />
             <h2 className="text-xs font-semibold" style={{ color: "var(--ink-primary)" }}>
-              GitHub Forge Authentication (OS Keyring)
+              Forge Authentication (OS Keyring)
             </h2>
           </div>
           <button type="button" onClick={handleClose} style={{ color: "var(--ink-secondary)" }}>
@@ -178,7 +228,41 @@ export function ForgeAuthModal() {
         </div>
 
         <div className="space-y-4 p-4">
-          {auth.connected && (
+          {/* Forge Provider Selector */}
+          <div
+            className="flex gap-1 rounded-[4px] border p-1 text-xs"
+            style={{
+              backgroundColor: "var(--bg-canvas)",
+              borderColor: "var(--border-hairline)",
+            }}
+          >
+            {PROVIDERS.map((p) => {
+              const isSelected = p.kind === provider;
+              const isConn = authByProvider[p.kind]?.connected ?? false;
+              return (
+                <button
+                  key={p.kind}
+                  type="button"
+                  onClick={() => setProvider(p.kind)}
+                  className="flex flex-1 items-center justify-center gap-1.5 rounded-[3px] px-2.5 py-1.5 font-medium transition-colors"
+                  style={{
+                    backgroundColor: isSelected ? "var(--bg-elevated)" : "transparent",
+                    color: isSelected ? "var(--ink-primary)" : "var(--ink-secondary)",
+                  }}
+                >
+                  <span>{p.label}</span>
+                  {isConn && (
+                    <span
+                      className="h-1.5 w-1.5 rounded-full"
+                      style={{ backgroundColor: "var(--sem-added)" }}
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {providerAuth?.connected && (
             <div
               className="flex items-center justify-between rounded-[4px] border px-3 py-2 text-xs"
               style={{
@@ -188,17 +272,17 @@ export function ForgeAuthModal() {
             >
               <div>
                 <div className="font-semibold" style={{ color: "var(--ink-primary)" }}>
-                  Connected as @{auth.username ?? "authenticated"}
+                  Connected to {providerMeta.label} as @{providerAuth.username ?? "authenticated"}
                 </div>
-                {auth.scopes.length > 0 && (
+                {providerAuth.scopes.length > 0 && (
                   <div className="mt-0.5 text-[11px]" style={{ color: "var(--ink-secondary)" }}>
-                    Scopes: {auth.scopes.join(", ")}
+                    Scopes: {providerAuth.scopes.join(", ")}
                   </div>
                 )}
               </div>
               <button
                 type="button"
-                onClick={() => void logout()}
+                onClick={() => void logoutProvider(provider)}
                 className="flex items-center gap-1 rounded-[4px] border px-2 py-1 text-[11px] hover:bg-black/15"
                 style={{
                   borderColor: "var(--border-hairline)",
@@ -211,37 +295,39 @@ export function ForgeAuthModal() {
             </div>
           )}
 
-          {/* Auth mode tabs */}
-          <div
-            className="flex gap-1 rounded-[4px] border p-1 text-xs"
-            style={{
-              backgroundColor: "var(--bg-canvas)",
-              borderColor: "var(--border-hairline)",
-            }}
-          >
-            <button
-              type="button"
-              onClick={() => setTab("pat")}
-              className="flex-1 rounded-[3px] px-2.5 py-1.5 font-medium transition-colors"
+          {/* Auth mode tabs (Device Flow supported on GitHub) */}
+          {provider === "gitHub" && (
+            <div
+              className="flex gap-1 rounded-[4px] border p-1 text-xs"
               style={{
-                backgroundColor: tab === "pat" ? "var(--bg-elevated)" : "transparent",
-                color: tab === "pat" ? "var(--ink-primary)" : "var(--ink-secondary)",
+                backgroundColor: "var(--bg-canvas)",
+                borderColor: "var(--border-hairline)",
               }}
             >
-              Personal Access Token
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab("device")}
-              className="flex-1 rounded-[3px] px-2.5 py-1.5 font-medium transition-colors"
-              style={{
-                backgroundColor: tab === "device" ? "var(--bg-elevated)" : "transparent",
-                color: tab === "device" ? "var(--ink-primary)" : "var(--ink-secondary)",
-              }}
-            >
-              OAuth Device Flow
-            </button>
-          </div>
+              <button
+                type="button"
+                onClick={() => setTab("pat")}
+                className="flex-1 rounded-[3px] px-2.5 py-1.5 font-medium transition-colors"
+                style={{
+                  backgroundColor: tab === "pat" ? "var(--bg-elevated)" : "transparent",
+                  color: tab === "pat" ? "var(--ink-primary)" : "var(--ink-secondary)",
+                }}
+              >
+                Personal Access Token
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab("device")}
+                className="flex-1 rounded-[3px] px-2.5 py-1.5 font-medium transition-colors"
+                style={{
+                  backgroundColor: tab === "device" ? "var(--bg-elevated)" : "transparent",
+                  color: tab === "device" ? "var(--ink-primary)" : "var(--ink-secondary)",
+                }}
+              >
+                OAuth Device Flow
+              </button>
+            </div>
+          )}
 
           {displayedError && (
             <div
@@ -256,17 +342,47 @@ export function ForgeAuthModal() {
             </div>
           )}
 
-          {tab === "pat" ? (
+          {tab === "pat" || provider !== "gitHub" ? (
             <form onSubmit={(e) => void handlePatSubmit(e)} className="space-y-3">
+              {provider !== "gitHub" && (
+                <div className="space-y-1">
+                  <label
+                    htmlFor="forge-host-input"
+                    className="block text-[11px] font-medium"
+                    style={{ color: "var(--ink-secondary)" }}
+                  >
+                    Instance Host (for self-hosted {providerMeta.label})
+                  </label>
+                  <input
+                    id="forge-host-input"
+                    type="text"
+                    value={hostInput}
+                    onChange={(e) => setHostInput(e.target.value)}
+                    placeholder={providerMeta.defaultHost}
+                    className="font-mono-tabular w-full rounded-[4px] border px-2.5 py-1.5 text-xs outline-none"
+                    style={{
+                      backgroundColor: "var(--bg-canvas)",
+                      borderColor: "var(--border-hairline)",
+                      color: "var(--ink-primary)",
+                    }}
+                  />
+                </div>
+              )}
+
               <div className="space-y-1">
-                <label className="block text-[11px] font-medium" style={{ color: "var(--ink-secondary)" }}>
-                  GitHub Personal Access Token (stored in OS Keyring)
+                <label
+                  htmlFor="forge-pat-input"
+                  className="block text-[11px] font-medium"
+                  style={{ color: "var(--ink-secondary)" }}
+                >
+                  {providerMeta.label} Personal Access Token (stored in OS Keyring)
                 </label>
                 <input
+                  id="forge-pat-input"
                   type="password"
                   value={patInput}
                   onChange={(e) => setPatInput(e.target.value)}
-                  placeholder="ghp_... or github_pat_..."
+                  placeholder={providerMeta.tokenPlaceholder}
                   autoFocus
                   className="font-mono-tabular w-full rounded-[4px] border px-2.5 py-1.5 text-xs outline-none"
                   style={{
@@ -278,9 +394,7 @@ export function ForgeAuthModal() {
               </div>
 
               <p className="text-[11px] leading-relaxed" style={{ color: "var(--ink-muted)" }}>
-                Recommended scopes: <code className="font-mono-tabular">repo</code>,{" "}
-                <code className="font-mono-tabular">workflow</code>, and{" "}
-                <code className="font-mono-tabular">read:packages</code> (for Actions, Releases, and GHCR).
+                Recommended scopes: <code className="font-mono-tabular">{providerMeta.scopesHint}</code>.
               </p>
 
               <div className="flex justify-end gap-2 pt-1">

@@ -391,8 +391,13 @@ fn assign_graph_lanes(
     commits: Vec<RawCommit>,
     ref_map: &HashMap<Oid, Vec<CommitRefBadge>>,
 ) -> Vec<GraphCommitRow> {
-    let visible_oids: HashSet<Oid> = commits.iter().map(|c| c.oid).collect();
-    let mut lanes: Vec<Option<(Oid, usize)>> = Vec::new();
+    let mut visible_oids: HashSet<Oid> = HashSet::with_capacity(commits.len());
+    for c in &commits {
+        visible_oids.insert(c.oid);
+    }
+    let mut lanes: Vec<Option<(Oid, usize)>> = Vec::with_capacity(16);
+    let mut matching_cols: Vec<usize> = Vec::with_capacity(8);
+    let mut visible_parents: Vec<Oid> = Vec::with_capacity(4);
     let mut next_color: usize = 0;
 
     let alloc_color = |color_counter: &mut usize| -> usize {
@@ -412,14 +417,12 @@ fn assign_graph_lanes(
             })
             .collect();
 
-        let matching_cols: Vec<usize> = lanes
-            .iter()
-            .enumerate()
-            .filter_map(|(i, slot)| match slot {
-                Some((expected, _)) if *expected == raw.oid => Some(i),
-                _ => None,
-            })
-            .collect();
+        matching_cols.clear();
+        for (i, slot) in lanes.iter().enumerate() {
+            if matches!(slot, Some((expected, _)) if *expected == raw.oid) {
+                matching_cols.push(i);
+            }
+        }
 
         let mut converging_edges = Vec::new();
         let (col, color_idx) = if let Some(&primary) = matching_cols.first() {
@@ -448,12 +451,12 @@ fn assign_graph_lanes(
         };
 
         let mut outgoing_edges = Vec::new();
-        let visible_parents: Vec<Oid> = raw
-            .parents
-            .iter()
-            .copied()
-            .filter(|pid| visible_oids.contains(pid))
-            .collect();
+        visible_parents.clear();
+        for &pid in &raw.parents {
+            if visible_oids.contains(&pid) {
+                visible_parents.push(pid);
+            }
+        }
 
         if visible_parents.is_empty() {
             lanes[col] = None;
@@ -663,5 +666,51 @@ mod tests {
         assert_eq!(detail.files.len(), 1);
         assert_eq!(detail.files[0].path, "a.txt");
         assert_eq!(detail.files[0].additions, 1);
+    }
+
+    #[test]
+    fn perf_assign_graph_lanes_50k_commits() {
+        let count = 50_000usize;
+        let oids: Vec<Oid> = (0..count)
+            .map(|i| {
+                let mut raw = [0u8; 20];
+                raw[..8].copy_from_slice(&(i as u64 + 1).to_be_bytes());
+                Oid::from_bytes(&raw).expect("oid")
+            })
+            .collect();
+
+        // Build 50k commits in topo order (index 0 = newest, index count-1 = root) with periodic branches & merges.
+        let mut commits = Vec::with_capacity(count);
+        for i in 0..count {
+            let mut parents = Vec::new();
+            if i + 1 < count {
+                parents.push(oids[i + 1]);
+            }
+            if i % 25 == 0 && i + 5 < count {
+                parents.push(oids[i + 5]);
+            }
+            commits.push(RawCommit {
+                oid: oids[i],
+                parents,
+                author_name: "Perf".to_string(),
+                author_email: "perf@railhead.dev".to_string(),
+                author_time: 1_700_000_000 + (count - i) as i64,
+                summary: format!("commit {i}"),
+                message: format!("commit {i}"),
+            });
+        }
+
+        let start = std::time::Instant::now();
+        let rows = assign_graph_lanes(commits, &HashMap::new());
+        let elapsed = start.elapsed();
+
+        assert_eq!(rows.len(), count);
+        let max_lane_count = rows.iter().map(|r| r.lane_count).max().unwrap_or(0);
+        assert!(max_lane_count > 1 && max_lane_count < 32);
+        assert!(
+            elapsed.as_secs_f64() < 5.0,
+            "50k commit lane layout took {:?}",
+            elapsed
+        );
     }
 }

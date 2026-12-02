@@ -1,5 +1,7 @@
 pub mod auth;
+pub mod forgejo;
 pub mod github;
+pub mod gitlab;
 pub mod workflow_yaml;
 
 use crate::error::AppError;
@@ -8,7 +10,7 @@ use git2::Repository;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ForgeKind {
     GitHub,
@@ -37,6 +39,8 @@ pub struct ForgeAuthStatus {
     pub username: Option<String>,
     pub avatar_url: Option<String>,
     pub scopes: Vec<String>,
+    #[serde(default)]
+    pub host: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

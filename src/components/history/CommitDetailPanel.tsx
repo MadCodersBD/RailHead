@@ -238,6 +238,8 @@ export function CommitDetailPanel({ repoPath }: CommitDetailPanelProps) {
           onChangeDiffMode={setDiffMode}
           ignoreWhitespace={ignoreWhitespace}
           onToggleWhitespace={toggleIgnoreWhitespace}
+          repoPath={repoPath}
+          commitOid={commitDetail.oid}
         />
       </div>
     </div>

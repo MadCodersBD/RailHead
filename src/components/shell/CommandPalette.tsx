@@ -17,6 +17,7 @@ export function CommandPalette() {
     cycleThemeMode,
     setRepoModalMode,
     setActiveModal,
+    setShortcutsModalOpen,
   } = useUiStore();
   const { runRepoMutation } = useGitDataStore();
   const { setAuthModalOpen, loadActionsData, loadCommitCiStatuses } = useCiStore();
@@ -114,9 +115,16 @@ export function CommandPalette() {
       },
       {
         id: "forge-auth",
-        label: "Connect GitHub account…",
+        label: "Connect Forge account (GitHub / GitLab / Forgejo)…",
         category: "Actions",
         run: () => setAuthModalOpen(true),
+      },
+      {
+        id: "wb-shortcuts",
+        label: "Show keyboard shortcuts",
+        category: "Workbench",
+        shortcut: "?",
+        run: () => setShortcutsModalOpen(true),
       },
     ];
 
@@ -245,6 +253,7 @@ export function CommandPalette() {
     setActiveView,
     setAuthModalOpen,
     setRepoModalMode,
+    setShortcutsModalOpen,
     summaries,
     toggleLogDrawer,
     toggleSidebar,

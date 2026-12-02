@@ -452,7 +452,7 @@ export function ReleasesView({ repo }: ReleasesViewProps) {
 
         <div className="min-h-0 flex-1 overflow-y-auto p-4 text-xs">
           <div className="mx-auto max-w-3xl space-y-4">
-            {(!forgeInfo || forgeInfo.kind !== "gitHub") && (
+            {(!forgeInfo || forgeInfo.kind === "unknown") && (
               <div
                 className="rounded-[4px] border px-3 py-2 text-xs"
                 style={{
@@ -461,7 +461,7 @@ export function ReleasesView({ repo }: ReleasesViewProps) {
                   color: "var(--ink-primary)",
                 }}
               >
-                No GitHub remote detected — publishing requires a GitHub remote and token, though you can draft SemVer tags & notes here.
+                No GitHub, GitLab, or Forgejo remote detected — publishing requires a supported forge remote and token, though you can draft SemVer tags & notes here.
               </div>
             )}
 

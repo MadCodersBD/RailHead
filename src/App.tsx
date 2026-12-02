@@ -11,6 +11,7 @@ import { ReleasesView } from "@/components/releases/ReleasesView";
 import { ActivityRail } from "@/components/shell/ActivityRail";
 import { CommandPalette } from "@/components/shell/CommandPalette";
 import { GitLogDrawer } from "@/components/shell/GitLogDrawer";
+import { KeyboardShortcutsModal } from "@/components/shell/KeyboardShortcutsModal";
 import { RepoActionModal } from "@/components/shell/RepoActionModal";
 import { RepoSidebar } from "@/components/shell/RepoSidebar";
 import { TopCommandBar } from "@/components/shell/TopCommandBar";
@@ -25,9 +26,12 @@ export function App() {
     themeMode,
     activeView,
     sidebarOpen,
+    shortcutsModalOpen,
     setActiveView,
     toggleCommandPalette,
     toggleLogDrawer,
+    setShortcutsModalOpen,
+    toggleShortcutsModal,
   } = useUiStore();
 
   const {
@@ -52,7 +56,7 @@ export function App() {
   useEffect(() => {
     if (!activeRepoPath) return;
     void detectForge(activeRepoPath).then((info) => {
-      if (info?.kind === "gitHub") {
+      if (info && info.kind !== "unknown") {
         void loadCommitCiStatuses(activeRepoPath);
       }
     });
@@ -84,6 +88,21 @@ export function App() {
   // Global keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "?" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const target = e.target as HTMLElement | null;
+        if (
+          !target ||
+          (target.tagName !== "INPUT" &&
+            target.tagName !== "TEXTAREA" &&
+            target.tagName !== "SELECT" &&
+            !target.isContentEditable)
+        ) {
+          e.preventDefault();
+          toggleShortcutsModal();
+          return;
+        }
+      }
+
       const mod = e.ctrlKey || e.metaKey;
       if (!mod) return;
 
@@ -120,7 +139,14 @@ export function App() {
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [fetchRepo, pushRepo, setActiveView, toggleCommandPalette, toggleLogDrawer]);
+  }, [
+    fetchRepo,
+    pushRepo,
+    setActiveView,
+    toggleCommandPalette,
+    toggleLogDrawer,
+    toggleShortcutsModal,
+  ]);
 
   return (
     <div
@@ -191,6 +217,10 @@ export function App() {
       <RepoActionModal />
       <ModalHost />
       <ForgeAuthModal />
+      <KeyboardShortcutsModal
+        open={shortcutsModalOpen}
+        onClose={() => setShortcutsModalOpen(false)}
+      />
     </div>
   );
 }

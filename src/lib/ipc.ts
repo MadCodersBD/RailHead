@@ -12,10 +12,13 @@ import type {
   CreateReleaseInput,
   DeviceFlowPollResult,
   DeviceFlowStart,
+  FileBlameResult,
   FileDiff,
   ForgeAuthStatus,
+  ForgeKind,
   GraphCommitRow,
   GraphQuery,
+  ImageDiffData,
   LocalWorkflowFile,
   PackageInfo,
   RebaseCommitItem,
@@ -241,12 +244,20 @@ export const ipc = {
   abortOperation: (repoPath: string): Promise<RepoSummary> =>
     invoke("abort_operation", { repoPath }),
 
-  // Phase 4: CI/CD Actions, Releases & Forge Auth
+  // Phase 4 & 5: CI/CD Actions, Releases & Multi-Forge Auth
   detectForgeRepo: (repoPath: string): Promise<RepoForgeInfo | null> =>
     invoke("detect_forge_repo", { repoPath }),
   forgeGetAuthStatus: (): Promise<ForgeAuthStatus> => invoke("forge_get_auth_status"),
+  forgeGetAllAuthStatuses: (): Promise<ForgeAuthStatus[]> =>
+    invoke("forge_get_all_auth_statuses"),
   forgeSavePat: (token: string): Promise<ForgeAuthStatus> =>
     invoke("forge_save_pat", { token }),
+  forgeSaveProviderPat: (
+    provider: ForgeKind,
+    host: string | null,
+    token: string,
+  ): Promise<ForgeAuthStatus> =>
+    invoke("forge_save_provider_pat", { provider, host, token }),
   forgeStartDeviceFlow: (clientId?: string | null): Promise<DeviceFlowStart> =>
     invoke("forge_start_device_flow", { clientId: clientId ?? null }),
   forgePollDeviceFlow: (
@@ -255,6 +266,28 @@ export const ipc = {
   ): Promise<DeviceFlowPollResult> =>
     invoke("forge_poll_device_flow", { clientId, deviceCode }),
   forgeLogout: (): Promise<void> => invoke("forge_logout"),
+  forgeLogoutProvider: (provider: ForgeKind): Promise<void> =>
+    invoke("forge_logout_provider", { provider }),
+
+  // Phase 5: Image Diff & Git Blame
+  getWorkingImageDiff: (
+    repoPath: string,
+    filePath: string,
+    staged: boolean,
+  ): Promise<ImageDiffData> =>
+    invoke("get_working_image_diff", { repoPath, filePath, staged }),
+  getCommitImageDiff: (
+    repoPath: string,
+    oid: string,
+    filePath: string,
+  ): Promise<ImageDiffData> =>
+    invoke("get_commit_image_diff", { repoPath, oid, filePath }),
+  getFileBlame: (
+    repoPath: string,
+    filePath: string,
+    commitOid?: string | null,
+  ): Promise<FileBlameResult> =>
+    invoke("get_file_blame", { repoPath, filePath, commitOid: commitOid ?? null }),
 
   forgeListWorkflows: (repoPath: string): Promise<WorkflowSummary[]> =>
     invoke("forge_list_workflows", { repoPath }),
