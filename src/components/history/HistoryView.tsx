@@ -1,13 +1,15 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
+import { CheckCircle2, CircleDot, Loader2, XCircle } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CommitContextMenu } from "@/components/history/CommitContextMenu";
 import { CommitDetailPanel } from "@/components/history/CommitDetailPanel";
 import { FilterBar } from "@/components/history/FilterBar";
 import { RailGraphSvg } from "@/components/history/RailGraphSvg";
 import { ipc } from "@/lib/ipc";
+import { useCiStore } from "@/stores/ciStore";
 import { useGitDataStore } from "@/stores/gitDataStore";
 import { useUiStore } from "@/stores/uiStore";
-import type { CommitRefBadge, GraphCommitRow, RepoSummary } from "@/types/ipc";
+import type { CommitCiStatus, CommitRefBadge, GraphCommitRow, RepoSummary } from "@/types/ipc";
 
 interface HistoryViewProps {
   repo: RepoSummary;
@@ -60,7 +62,8 @@ export function HistoryView({ repo }: HistoryViewProps) {
     selectCommit,
     runRepoMutation,
   } = useGitDataStore();
-  const { setActiveModal } = useUiStore();
+  const { setActiveModal, setActiveView } = useUiStore();
+  const commitCiMap = useCiStore((s) => s.commitCiByRepo[repo.path]);
 
   const parentRef = useRef<HTMLDivElement>(null);
   const [contextMenu, setContextMenu] = useState<{
@@ -142,6 +145,7 @@ export function HistoryView({ repo }: HistoryViewProps) {
           Graph
         </div>
         <div className="min-w-0 flex-1">Commit</div>
+        <div className="w-8 shrink-0 text-center">CI</div>
         <div className="hidden w-32 shrink-0 px-2 sm:block">Author</div>
         <div className="w-16 shrink-0 text-right">Age</div>
         <div className="w-20 shrink-0 text-right">SHA</div>
@@ -167,6 +171,7 @@ export function HistoryView({ repo }: HistoryViewProps) {
               const row = commits[virtualRow.index];
               const isSelected = row.oid === selectedCommitOid;
               const isHead = repo.headOid === row.oid;
+              const ciStatus: CommitCiStatus | undefined = commitCiMap?.[row.oid];
 
               return (
                 <div
@@ -222,6 +227,43 @@ export function HistoryView({ repo }: HistoryViewProps) {
                     >
                       {row.summary}
                     </span>
+                  </div>
+
+                  <div className="flex w-8 shrink-0 items-center justify-center">
+                    {ciStatus && (
+                      <button
+                        type="button"
+                        title={`CI: ${ciStatus.summary} (click to open Actions)`}
+                        aria-label={`CI status: ${ciStatus.state}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setActiveView("actions");
+                        }}
+                        className="rounded p-0.5 hover:bg-white/10"
+                      >
+                        {ciStatus.state === "success" ? (
+                          <CheckCircle2
+                            className="h-3.5 w-3.5"
+                            style={{ color: "var(--sem-added)" }}
+                          />
+                        ) : ciStatus.state === "failure" ? (
+                          <XCircle
+                            className="h-3.5 w-3.5"
+                            style={{ color: "var(--sem-removed)" }}
+                          />
+                        ) : ciStatus.state === "pending" ? (
+                          <Loader2
+                            className="h-3.5 w-3.5 animate-spin"
+                            style={{ color: "var(--accent-primary)" }}
+                          />
+                        ) : (
+                          <CircleDot
+                            className="h-3.5 w-3.5"
+                            style={{ color: "var(--ink-muted)" }}
+                          />
+                        )}
+                      </button>
+                    )}
                   </div>
 
                   <div

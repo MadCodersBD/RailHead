@@ -1,6 +1,7 @@
 import { Copy, GitBranch, Tag } from "lucide-react";
 import { DiffViewer } from "@/components/diff/DiffViewer";
 import { ipc } from "@/lib/ipc";
+import { useCiStore } from "@/stores/ciStore";
 import { useGitDataStore } from "@/stores/gitDataStore";
 import { useUiStore } from "@/stores/uiStore";
 
@@ -28,7 +29,10 @@ export function CommitDetailPanel({ repoPath }: CommitDetailPanelProps) {
     selectCommitFile,
     runRepoMutation,
   } = useGitDataStore();
-  const { setActiveModal } = useUiStore();
+  const { setActiveModal, setActiveView } = useUiStore();
+  const commitCi = useCiStore((s) =>
+    commitDetail ? s.commitCiByRepo[repoPath]?.[commitDetail.oid] : undefined,
+  );
 
   if (loadingDetail) {
     return (
@@ -96,6 +100,32 @@ export function CommitDetailPanel({ repoPath }: CommitDetailPanelProps) {
             </span>
             <span>•</span>
             <span className="font-mono-tabular">{formattedDate}</span>
+            {commitCi && (
+              <>
+                <span>•</span>
+                <button
+                  type="button"
+                  onClick={() => setActiveView("actions")}
+                  className="rounded px-1.5 py-0 text-[11px] font-medium hover:underline"
+                  style={{
+                    backgroundColor:
+                      commitCi.state === "success"
+                        ? "var(--sem-added-subtle)"
+                        : commitCi.state === "failure"
+                          ? "var(--sem-removed-subtle)"
+                          : "var(--accent-subtle)",
+                    color:
+                      commitCi.state === "success"
+                        ? "var(--sem-added)"
+                        : commitCi.state === "failure"
+                          ? "var(--sem-removed)"
+                          : "var(--accent-primary)",
+                  }}
+                >
+                  CI: {commitCi.summary}
+                </button>
+              </>
+            )}
           </div>
         </div>
 

@@ -1,9 +1,11 @@
-import { ChevronDown, ChevronUp, Terminal, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronUp, ShieldCheck, Terminal, Trash2 } from "lucide-react";
+import { useCiStore } from "@/stores/ciStore";
 import { useRepoStore } from "@/stores/repoStore";
 import { useUiStore } from "@/stores/uiStore";
 
 export function GitLogDrawer() {
   const { logDrawerOpen, toggleLogDrawer } = useUiStore();
+  const { auth, setAuthModalOpen } = useCiStore();
   const { commandLogs, clearLogs, activeRepoPath, summaries, appInfo, busyAction } =
     useRepoStore();
 
@@ -152,6 +154,20 @@ export function GitLogDrawer() {
                 : `${activeRepo.changedCount} changed (${activeRepo.stagedCount} staged)`}
             </span>
           )}
+          <button
+            type="button"
+            onClick={() => setAuthModalOpen(true)}
+            title="Configure GitHub authentication (OS Keyring)"
+            className="flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-white/5"
+            style={{
+              color: auth.connected ? "var(--sem-added)" : "var(--ink-secondary)",
+            }}
+          >
+            <ShieldCheck className="h-3 w-3" />
+            <span>
+              {auth.connected ? `GitHub: @${auth.username ?? "connected"}` : "GitHub: Sign in"}
+            </span>
+          </button>
           {appInfo && (
             <span className="font-mono-tabular hidden sm:inline" style={{ color: "var(--ink-muted)" }}>
               {appInfo.gitVersion}

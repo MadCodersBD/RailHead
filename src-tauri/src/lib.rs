@@ -1,8 +1,10 @@
 pub mod commands;
 pub mod error;
+pub mod forge;
 pub mod git;
 pub mod watcher;
 
+use crate::forge::auth::ForgeAuthStore;
 use crate::git::cli::CommandLogStore;
 use crate::watcher::RepoWatcherManager;
 
@@ -13,6 +15,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .manage(CommandLogStore::default())
         .manage(RepoWatcherManager::default())
+        .manage(ForgeAuthStore::default())
         .invoke_handler(tauri::generate_handler![
             commands::system_cmds::get_app_info,
             commands::git_cmds::open_repo,
@@ -61,6 +64,33 @@ pub fn run() {
             commands::merge_cmds::use_conflict_side,
             commands::merge_cmds::continue_operation,
             commands::merge_cmds::abort_operation,
+            commands::forge_cmds::detect_forge_repo,
+            commands::forge_cmds::forge_get_auth_status,
+            commands::forge_cmds::forge_save_pat,
+            commands::forge_cmds::forge_start_device_flow,
+            commands::forge_cmds::forge_poll_device_flow,
+            commands::forge_cmds::forge_logout,
+            commands::forge_cmds::forge_list_workflows,
+            commands::forge_cmds::forge_list_runs,
+            commands::forge_cmds::forge_list_run_jobs,
+            commands::forge_cmds::forge_get_job_logs,
+            commands::forge_cmds::forge_dispatch_workflow,
+            commands::forge_cmds::forge_rerun_workflow,
+            commands::forge_cmds::forge_rerun_failed_jobs,
+            commands::forge_cmds::forge_cancel_run,
+            commands::forge_cmds::forge_list_artifacts,
+            commands::forge_cmds::forge_download_artifact,
+            commands::forge_cmds::forge_get_commit_ci_statuses,
+            commands::forge_cmds::forge_list_local_workflows,
+            commands::forge_cmds::forge_save_local_workflow,
+            commands::forge_cmds::forge_get_workflow_templates,
+            commands::forge_cmds::forge_list_releases,
+            commands::forge_cmds::forge_create_release,
+            commands::forge_cmds::forge_update_release,
+            commands::forge_cmds::forge_delete_release,
+            commands::forge_cmds::forge_upload_release_asset,
+            commands::forge_cmds::forge_generate_release_notes,
+            commands::forge_cmds::forge_list_packages,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Railhead");

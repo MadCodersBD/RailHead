@@ -279,3 +279,193 @@ export interface ConflictFileContent {
   theirsLabel: string;
   blocks: ConflictBlock[];
 }
+
+// --- Phase 4: CI/CD Actions, Releases & Packages (Forge Layer) ---
+
+export type ForgeKind = "gitHub" | "gitLab" | "forgejo" | "unknown";
+
+export interface RepoForgeInfo {
+  kind: ForgeKind;
+  host: string;
+  owner: string;
+  repo: string;
+  remoteName: string;
+  remoteUrl: string;
+  webUrl: string;
+}
+
+export interface ForgeAuthStatus {
+  connected: boolean;
+  provider: ForgeKind;
+  username: string | null;
+  avatarUrl: string | null;
+  scopes: string[];
+}
+
+export interface DeviceFlowStart {
+  deviceCode: string;
+  userCode: string;
+  verificationUri: string;
+  expiresIn: number;
+  interval: number;
+}
+
+export interface DeviceFlowPollResult {
+  status: "authorized" | "pending" | "slow_down" | "expired" | "denied";
+  interval: number | null;
+  auth: ForgeAuthStatus | null;
+}
+
+export interface WorkflowSummary {
+  id: number;
+  name: string;
+  path: string;
+  state: string;
+  htmlUrl: string;
+}
+
+export interface WorkflowRun {
+  id: number;
+  workflowId: number;
+  name: string;
+  displayTitle: string;
+  runNumber: number;
+  event: string;
+  status: string;
+  conclusion: string | null;
+  headBranch: string | null;
+  headSha: string;
+  createdAt: string;
+  updatedAt: string;
+  htmlUrl: string;
+  actorLogin: string | null;
+}
+
+export interface WorkflowStep {
+  name: string;
+  status: string;
+  conclusion: string | null;
+  number: number;
+  startedAt: string | null;
+  completedAt: string | null;
+}
+
+export interface WorkflowJob {
+  id: number;
+  runId: number;
+  name: string;
+  status: string;
+  conclusion: string | null;
+  startedAt: string | null;
+  completedAt: string | null;
+  htmlUrl: string;
+  steps: WorkflowStep[];
+}
+
+export interface WorkflowArtifact {
+  id: number;
+  name: string;
+  sizeInBytes: number;
+  archiveDownloadUrl: string;
+  expired: boolean;
+  createdAt: string;
+}
+
+export interface CommitCiStatus {
+  sha: string;
+  state: "success" | "failure" | "pending" | "cancelled";
+  summary: string;
+  totalRuns: number;
+  passedRuns: number;
+  failedRuns: number;
+  runningRuns: number;
+  htmlUrl: string | null;
+}
+
+export interface ReleaseAsset {
+  id: number;
+  name: string;
+  size: number;
+  downloadCount: number;
+  contentType: string;
+  browserDownloadUrl: string;
+}
+
+export interface ReleaseInfo {
+  id: number;
+  tagName: string;
+  name: string;
+  body: string;
+  draft: boolean;
+  prerelease: boolean;
+  targetCommitish: string;
+  createdAt: string;
+  publishedAt: string | null;
+  htmlUrl: string;
+  uploadUrl: string;
+  assets: ReleaseAsset[];
+}
+
+export interface CreateReleaseInput {
+  tagName: string;
+  targetCommitish: string | null;
+  name: string;
+  body: string;
+  draft: boolean;
+  prerelease: boolean;
+  generateReleaseNotes: boolean;
+}
+
+export interface PackageVersionInfo {
+  id: number;
+  name: string;
+  tags: string[];
+  updatedAt: string;
+  htmlUrl: string | null;
+}
+
+export interface PackageInfo {
+  id: number;
+  name: string;
+  packageType: string;
+  visibility: string;
+  htmlUrl: string;
+  updatedAt: string;
+  versions: PackageVersionInfo[];
+}
+
+export interface WorkflowDispatchInput {
+  name: string;
+  description: string | null;
+  required: boolean;
+  defaultValue: string | null;
+  inputType: "string" | "choice" | "boolean" | "environment" | "number" | string;
+  options: string[];
+}
+
+export interface WorkflowJobNode {
+  id: string;
+  name: string;
+  runsOn: string | null;
+  needs: string[];
+  stepCount: number;
+}
+
+export interface LocalWorkflowFile {
+  fileName: string;
+  path: string;
+  name: string;
+  triggers: string[];
+  hasWorkflowDispatch: boolean;
+  dispatchInputs: WorkflowDispatchInput[];
+  jobs: WorkflowJobNode[];
+  rawYaml: string;
+}
+
+export interface WorkflowTemplate {
+  id: string;
+  label: string;
+  fileName: string;
+  description: string;
+  content: string;
+}

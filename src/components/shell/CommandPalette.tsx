@@ -2,6 +2,7 @@ import { Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ipc } from "@/lib/ipc";
 import type { PaletteAction } from "@/lib/keybindings";
+import { useCiStore } from "@/stores/ciStore";
 import { useGitDataStore } from "@/stores/gitDataStore";
 import { useRepoStore } from "@/stores/repoStore";
 import { useUiStore } from "@/stores/uiStore";
@@ -18,6 +19,7 @@ export function CommandPalette() {
     setActiveModal,
   } = useUiStore();
   const { runRepoMutation } = useGitDataStore();
+  const { setAuthModalOpen, loadActionsData, loadCommitCiStatuses } = useCiStore();
 
   const {
     openTabs,
@@ -110,6 +112,12 @@ export function CommandPalette() {
         category: "Workbench",
         run: () => cycleThemeMode(),
       },
+      {
+        id: "forge-auth",
+        label: "Connect GitHub account…",
+        category: "Actions",
+        run: () => setAuthModalOpen(true),
+      },
     ];
 
     if (activeRepo) {
@@ -170,6 +178,27 @@ export function CommandPalette() {
           category: "Git",
           run: () => setActiveModal({ type: "stash-create" }),
         },
+        {
+          id: "ci-run-workflow",
+          label: "Run GitHub Actions workflow…",
+          category: "Actions",
+          run: () => setActiveView("actions"),
+        },
+        {
+          id: "ci-refresh-runs",
+          label: "Refresh CI/CD runs",
+          category: "Actions",
+          run: () => {
+            void loadActionsData(activeRepo.path);
+            void loadCommitCiStatuses(activeRepo.path);
+          },
+        },
+        {
+          id: "release-create",
+          label: "Create new Release…",
+          category: "Releases",
+          run: () => setActiveView("releases"),
+        },
       );
 
       for (const b of activeRepo.localBranches) {
@@ -205,6 +234,8 @@ export function CommandPalette() {
     checkoutBranch,
     cycleThemeMode,
     fetchRepo,
+    loadActionsData,
+    loadCommitCiStatuses,
     openTabs,
     pullRepo,
     pushRepo,
@@ -212,6 +243,7 @@ export function CommandPalette() {
     setActiveModal,
     setActiveTab,
     setActiveView,
+    setAuthModalOpen,
     setRepoModalMode,
     summaries,
     toggleLogDrawer,

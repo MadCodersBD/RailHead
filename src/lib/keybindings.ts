@@ -11,7 +11,7 @@ export const VIEW_SHORTCUTS: Record<string, ViewId> = {
 export interface PaletteAction {
   id: string;
   label: string;
-  category: "Navigation" | "Repository" | "Git" | "Branch" | "Workbench";
+  category: "Navigation" | "Repository" | "Git" | "Branch" | "Actions" | "Releases" | "Workbench";
   shortcut?: string;
   keywords?: string;
   run: () => void | Promise<unknown>;

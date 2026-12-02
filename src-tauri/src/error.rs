@@ -23,6 +23,15 @@ pub enum AppError {
 
     #[error("Internal error: {0}")]
     Internal(String),
+
+    #[error("Forge API error: {0}")]
+    Forge(String),
+
+    #[error("Authentication error: {0}")]
+    Auth(String),
+
+    #[error("Workflow YAML error: {0}")]
+    Yaml(String),
 }
 
 #[derive(Debug, Serialize)]
@@ -42,6 +51,9 @@ impl AppError {
             Self::InvalidPath(_) => "INVALID_PATH",
             Self::Watcher(_) => "WATCHER_ERROR",
             Self::Internal(_) => "INTERNAL_ERROR",
+            Self::Forge(_) => "FORGE_ERROR",
+            Self::Auth(_) => "AUTH_ERROR",
+            Self::Yaml(_) => "YAML_ERROR",
         }
     }
 }

@@ -1,10 +1,13 @@
 import { X } from "lucide-react";
 import { useEffect } from "react";
+import { ActionsView } from "@/components/actions/ActionsView";
 import { ChangesView } from "@/components/changes/ChangesView";
+import { ForgeAuthModal } from "@/components/forge/ForgeAuthModal";
 import { HistoryView } from "@/components/history/HistoryView";
 import { ConflictBanner } from "@/components/merge/ConflictBanner";
 import { MergeView } from "@/components/merge/MergeView";
 import { ModalHost } from "@/components/modals/ModalHost";
+import { ReleasesView } from "@/components/releases/ReleasesView";
 import { ActivityRail } from "@/components/shell/ActivityRail";
 import { CommandPalette } from "@/components/shell/CommandPalette";
 import { GitLogDrawer } from "@/components/shell/GitLogDrawer";
@@ -12,8 +15,8 @@ import { RepoActionModal } from "@/components/shell/RepoActionModal";
 import { RepoSidebar } from "@/components/shell/RepoSidebar";
 import { TopCommandBar } from "@/components/shell/TopCommandBar";
 import { WelcomeView } from "@/components/shell/WelcomeView";
-import { PhasePlaceholderView } from "@/components/views/PhasePlaceholderView";
 import { VIEW_SHORTCUTS } from "@/lib/keybindings";
+import { useCiStore } from "@/stores/ciStore";
 import { useRepoStore } from "@/stores/repoStore";
 import { applyThemeToDocument, useUiStore } from "@/stores/uiStore";
 
@@ -38,6 +41,22 @@ export function App() {
   } = useRepoStore();
 
   const activeRepo = activeRepoPath ? summaries[activeRepoPath] : undefined;
+  const { loadAuthStatus, detectForge, loadCommitCiStatuses } = useCiStore();
+
+  // Load Forge auth status on startup
+  useEffect(() => {
+    void loadAuthStatus();
+  }, [loadAuthStatus]);
+
+  // Detect forge remote and fetch inline commit CI pips when active repo changes
+  useEffect(() => {
+    if (!activeRepoPath) return;
+    void detectForge(activeRepoPath).then((info) => {
+      if (info?.kind === "gitHub") {
+        void loadCommitCiStatuses(activeRepoPath);
+      }
+    });
+  }, [activeRepoPath, detectForge, loadCommitCiStatuses]);
 
   // Apply theme & subscribe to OS theme changes when in 'system' mode
   useEffect(() => {
@@ -157,10 +176,12 @@ export function App() {
             <HistoryView repo={activeRepo} />
           ) : activeView === "changes" ? (
             <ChangesView repo={activeRepo} />
-          ) : activeView === "merge" ? (
-            <MergeView repo={activeRepo} />
+          ) : activeView === "actions" ? (
+            <ActionsView repo={activeRepo} />
+          ) : activeView === "releases" ? (
+            <ReleasesView repo={activeRepo} />
           ) : (
-            <PhasePlaceholderView view={activeView} repo={activeRepo} />
+            <MergeView repo={activeRepo} />
           )}
         </main>
       </div>
@@ -169,6 +190,7 @@ export function App() {
       <CommandPalette />
       <RepoActionModal />
       <ModalHost />
+      <ForgeAuthModal />
     </div>
   );
 }

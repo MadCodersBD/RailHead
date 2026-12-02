@@ -1,20 +1,35 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { open } from "@tauri-apps/plugin-dialog";
+import { open, save } from "@tauri-apps/plugin-dialog";
 import type {
   AppInfo,
   CommandLogEntry,
   CommandOutputEvent,
+  CommitCiStatus,
   CommitDetail,
   ConflictFileContent,
   ConflictState,
+  CreateReleaseInput,
+  DeviceFlowPollResult,
+  DeviceFlowStart,
   FileDiff,
+  ForgeAuthStatus,
   GraphCommitRow,
   GraphQuery,
+  LocalWorkflowFile,
+  PackageInfo,
   RebaseCommitItem,
   RebaseStep,
+  ReleaseAsset,
+  ReleaseInfo,
+  RepoForgeInfo,
   RepoFsChangedEvent,
   RepoSummary,
+  WorkflowArtifact,
+  WorkflowJob,
+  WorkflowRun,
+  WorkflowSummary,
+  WorkflowTemplate,
   WorkingTreeStatus,
 } from "@/types/ipc";
 
@@ -36,6 +51,30 @@ export async function pickDirectory(title = "Select folder"): Promise<string | n
   const result = await open({
     directory: true,
     multiple: false,
+    title,
+  });
+  return typeof result === "string" ? result : null;
+}
+
+export async function pickFiles(title = "Select files"): Promise<string[]> {
+  if (!isTauriRuntime()) return [];
+  const result = await open({
+    directory: false,
+    multiple: true,
+    title,
+  });
+  if (Array.isArray(result)) return result;
+  if (typeof result === "string") return [result];
+  return [];
+}
+
+export async function pickSaveFile(
+  defaultPath?: string,
+  title = "Save file",
+): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
+  const result = await save({
+    defaultPath,
     title,
   });
   return typeof result === "string" ? result : null;
@@ -201,6 +240,104 @@ export const ipc = {
     invoke("continue_operation", { repoPath }),
   abortOperation: (repoPath: string): Promise<RepoSummary> =>
     invoke("abort_operation", { repoPath }),
+
+  // Phase 4: CI/CD Actions, Releases & Forge Auth
+  detectForgeRepo: (repoPath: string): Promise<RepoForgeInfo | null> =>
+    invoke("detect_forge_repo", { repoPath }),
+  forgeGetAuthStatus: (): Promise<ForgeAuthStatus> => invoke("forge_get_auth_status"),
+  forgeSavePat: (token: string): Promise<ForgeAuthStatus> =>
+    invoke("forge_save_pat", { token }),
+  forgeStartDeviceFlow: (clientId?: string | null): Promise<DeviceFlowStart> =>
+    invoke("forge_start_device_flow", { clientId: clientId ?? null }),
+  forgePollDeviceFlow: (
+    clientId: string | null,
+    deviceCode: string,
+  ): Promise<DeviceFlowPollResult> =>
+    invoke("forge_poll_device_flow", { clientId, deviceCode }),
+  forgeLogout: (): Promise<void> => invoke("forge_logout"),
+
+  forgeListWorkflows: (repoPath: string): Promise<WorkflowSummary[]> =>
+    invoke("forge_list_workflows", { repoPath }),
+  forgeListRuns: (
+    repoPath: string,
+    workflowId?: number | null,
+    branch?: string | null,
+  ): Promise<WorkflowRun[]> =>
+    invoke("forge_list_runs", {
+      repoPath,
+      workflowId: workflowId ?? null,
+      branch: branch ?? null,
+    }),
+  forgeListRunJobs: (repoPath: string, runId: number): Promise<WorkflowJob[]> =>
+    invoke("forge_list_run_jobs", { repoPath, runId }),
+  forgeGetJobLogs: (repoPath: string, jobId: number): Promise<string> =>
+    invoke("forge_get_job_logs", { repoPath, jobId }),
+  forgeDispatchWorkflow: (
+    repoPath: string,
+    workflowId: string,
+    gitRef: string,
+    inputs: Record<string, string>,
+  ): Promise<void> =>
+    invoke("forge_dispatch_workflow", { repoPath, workflowId, gitRef, inputs }),
+  forgeRerunWorkflow: (repoPath: string, runId: number): Promise<void> =>
+    invoke("forge_rerun_workflow", { repoPath, runId }),
+  forgeRerunFailedJobs: (repoPath: string, runId: number): Promise<void> =>
+    invoke("forge_rerun_failed_jobs", { repoPath, runId }),
+  forgeCancelRun: (repoPath: string, runId: number): Promise<void> =>
+    invoke("forge_cancel_run", { repoPath, runId }),
+  forgeListArtifacts: (repoPath: string, runId: number): Promise<WorkflowArtifact[]> =>
+    invoke("forge_list_artifacts", { repoPath, runId }),
+  forgeDownloadArtifact: (
+    repoPath: string,
+    artifactId: number,
+    destinationPath: string,
+  ): Promise<string> =>
+    invoke("forge_download_artifact", { repoPath, artifactId, destinationPath }),
+  forgeGetCommitCiStatuses: (repoPath: string): Promise<Record<string, CommitCiStatus>> =>
+    invoke("forge_get_commit_ci_statuses", { repoPath }),
+
+  forgeListLocalWorkflows: (repoPath: string): Promise<LocalWorkflowFile[]> =>
+    invoke("forge_list_local_workflows", { repoPath }),
+  forgeSaveLocalWorkflow: (
+    repoPath: string,
+    fileName: string,
+    content: string,
+  ): Promise<LocalWorkflowFile> =>
+    invoke("forge_save_local_workflow", { repoPath, fileName, content }),
+  forgeGetWorkflowTemplates: (): Promise<WorkflowTemplate[]> =>
+    invoke("forge_get_workflow_templates"),
+
+  forgeListReleases: (repoPath: string): Promise<ReleaseInfo[]> =>
+    invoke("forge_list_releases", { repoPath }),
+  forgeCreateRelease: (repoPath: string, input: CreateReleaseInput): Promise<ReleaseInfo> =>
+    invoke("forge_create_release", { repoPath, input }),
+  forgeUpdateRelease: (
+    repoPath: string,
+    releaseId: number,
+    input: CreateReleaseInput,
+  ): Promise<ReleaseInfo> => invoke("forge_update_release", { repoPath, releaseId, input }),
+  forgeDeleteRelease: (repoPath: string, releaseId: number): Promise<void> =>
+    invoke("forge_delete_release", { repoPath, releaseId }),
+  forgeUploadReleaseAsset: (
+    repoPath: string,
+    uploadUrl: string,
+    filePath: string,
+  ): Promise<ReleaseAsset> =>
+    invoke("forge_upload_release_asset", { repoPath, uploadUrl, filePath }),
+  forgeGenerateReleaseNotes: (
+    repoPath: string,
+    tagName: string,
+    targetCommitish?: string | null,
+    previousTagName?: string | null,
+  ): Promise<string> =>
+    invoke("forge_generate_release_notes", {
+      repoPath,
+      tagName,
+      targetCommitish: targetCommitish ?? null,
+      previousTagName: previousTagName ?? null,
+    }),
+  forgeListPackages: (repoPath: string): Promise<PackageInfo[]> =>
+    invoke("forge_list_packages", { repoPath }),
 
   onCommandStarted: (cb: (entry: CommandLogEntry) => void): Promise<UnlistenFn> =>
     listen<CommandLogEntry>("git:command-started", (ev) => cb(ev.payload)),
