@@ -1,6 +1,6 @@
 # Railhead — Desktop Git Manager Implementation Plan
 
-> **Status:** Decisions Confirmed — Awaiting Final Doc Review Before Phase 1 Coding  
+> **Status:** Phase 1 Completed — Ready for Phase 2  
 > **App Name:** **Railhead** (CLI/binary: `railhead` · alternate preference noted: *Trellis*)  
 > **Target Platforms:** Windows & Linux (Desktop)
 
@@ -93,6 +93,8 @@ A pure `libgit2` implementation bypasses Git hooks (`pre-commit`, `husky`, `comm
 | Hunk / line-level staging & discarding | **Patch generator + `git apply --cached`** | Reliable surgical staging without corrupting index state (with LF/CRLF normalization). |
 
 - **Command Audit Log Drawer**: Every write/network operation streams its exact `git ...` command and live stdout/stderr to a collapsible bottom drawer for full transparency and debugging.
+- **`git2` Crate Configuration**: `git2` uses `default-features = false` (pure bundled `libgit2` + `zlib`, no native OpenSSL/libssh2 dependency), while all remote network operations (`clone`, `fetch`, `pull`, `push`) execute through the `git` CLI subprocess.
+- **Phase 1 Tauri Commands Implemented**: `get_app_info`, `open_repo`, `close_repo`, `get_repo_summary_cmd`, `init_repo`, `clone_repo`, `git_fetch`, `git_pull`, `git_push`, `git_checkout`, `get_command_logs`, `clear_command_logs`.
 
 ### 5.2 Deterministic Commit Graph Engine (Rust)
 
@@ -132,6 +134,7 @@ A pure `libgit2` implementation bypasses Git hooks (`pre-commit`, `husky`, `comm
   - Detect `git.exe` via `PATH` and standard install paths (`C:\Program Files\Git\cmd\git.exe`), hiding console windows with `CREATE_NO_WINDOW`.
   - Normalize CRLF/LF cleanly in hunk patch generation and 3-way merge output so staging never introduces phantom line-ending diffs.
   - Note: Local PowerShell execution policy may block `npm.ps1`, so scripts/automation should invoke `npm.cmd`.
+  - Note: When building with Visual Studio 18 (newer than Rust 1.98's built-in VS locator), run Cargo/Tauri commands from a Visual Studio Developer shell or invoke `vcvars64.bat` so `link.exe` and Windows SDK libs are on `PATH`/`LIB`.
 - **Linux**:
   - Target WebKitGTK (`webkit2gtk-4.1`); package as `.AppImage`, `.deb`, and `.rpm`.
   - Respect `SSH_AUTH_SOCK` and `GNUPGHOME` when spawning `git` subprocesses.
@@ -208,7 +211,7 @@ GitManager/
 
 | Phase | Deliverables | Status |
 | :--- | :--- | :--- |
-| **Phase 1: Foundation, Shell & Git Core** | Tauri v2 scaffold, theme tokens, 4-zone workbench shell, multi-repo tabs, Open/Clone/Init, streaming `git` CLI runner + Log Drawer, file watcher, `Ctrl+K` Command Palette. | Planned |
+| **Phase 1: Foundation, Shell & Git Core** | Tauri v2 scaffold, theme tokens, 4-zone workbench shell, multi-repo tabs, Open/Clone/Init, streaming `git` CLI runner + Log Drawer, file watcher, `Ctrl+K` Command Palette. | Completed |
 | **Phase 2: Commit Graph & Daily Git** | Rust DAG lane engine + virtualized History Graph, Commit Detail & Diff, Changes workspace with **hunk & line staging**, Commit Composer (amend, conventional commits, hooks), Branches/Tags/Stashes/Remotes/Worktrees, Interactive Rebase modal. | Planned |
 | **Phase 3: Built-in 3-Way Merge Resolver** | Conflict state detection, Git index stage 1/2/3 extraction, 3-Way Merge Editor (Ours/Theirs/Base/Result), per-hunk resolve actions, Continue/Abort banner. | Planned |
 | **Phase 4: CI/CD Actions & Releases (GitHub)** | GitHub OAuth Device Flow + Keyring, Actions dashboard, live ANSI log streaming, dynamic `workflow_dispatch` modal, inline graph CI pips, YAML visual inspector, Releases composer (SemVer + changelog + assets), GHCR/Packages view, and CI-driven publish workflow triggers. | Planned |
@@ -238,6 +241,6 @@ GitManager/
 
 ---
 
-## 9. Next Step — Doc Review
+## 9. Next Step — Phase 2 Ready
 
-All architecture, stack, scope, and theme decisions are locked in above. No source code has been scaffolded yet; Phase 1 begins once you finish reviewing `docs/` and give the green light (or note if you prefer **Trellis** over **Railhead**).
+Phase 1 (Tauri v2 scaffold, workbench shell, theme system, hybrid Git core, file watcher, and command audit log) is complete and verified. Ready to begin **Phase 2: Commit Graph & Daily Git** when approved.

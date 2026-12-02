@@ -2,7 +2,7 @@
 
 A fast, cross-platform desktop Git Manager for **Windows and Linux** designed for everyday Git workflows, interactive commit history visualization, 3-way merge conflict resolution, and CI/CD Action workflow & Release management.
 
-> **Project Status:** Decisions Confirmed — Awaiting final doc review before Phase 1 coding. See [docs/implementation-plan.md](./docs/implementation-plan.md) for the full architecture and roadmap.
+> **Project Status:** Phase 1 Complete — Foundation, Workbench Shell & Hybrid Git Core. See [docs/implementation-plan.md](./docs/implementation-plan.md) for the full architecture and roadmap.
 
 ## Planned Capabilities
 
@@ -16,6 +16,34 @@ A fast, cross-platform desktop Git Manager for **Windows and Linux** designed fo
 - **Desktop Shell & Backend**: Tauri v2 (Rust + `git2` + `git` CLI hybrid engine + OS Keyring)
 - **Frontend**: React 19, TypeScript, Vite, Tailwind CSS v4, CodeMirror 6 (follows OS system theme with Slate Foundry dark / Drafting Vellum light toggle)
 - **Platforms**: Windows (`.msi`, `.exe`) & Linux (`.AppImage`, `.deb`, `.rpm`)
+
+## Prerequisites
+
+- **Git** (`2.40+`)
+- **Node.js** (`20+`) and `npm` (on Windows PowerShell with restricted execution policy, use `npm.cmd` / `npx.cmd`)
+- **Rust & Cargo** (`stable`, `rustc` / `cargo`)
+- **Platform WebView & Build Tools**:
+  - **Windows**: Microsoft Edge WebView2 + Visual Studio C++ Build Tools (run Cargo/Tauri from a Developer Command Prompt or call `vcvars64.bat` if `link.exe` is not on `PATH`)
+  - **Linux**: `libwebkit2gtk-4.1-dev`, `libssl-dev`, `libgtk-3-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`
+
+## Development & Testing
+
+```powershell
+# Install frontend dependencies
+npm.cmd install
+
+# Run the desktop app in development mode
+npm.cmd run tauri dev
+
+# Frontend typecheck, unit tests, and production bundle
+npm.cmd run typecheck
+npm.cmd run test
+npm.cmd run build
+
+# Rust tests and linter (from Visual Studio Developer shell on Windows)
+cargo test --manifest-path src-tauri/Cargo.toml
+cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+```
 
 ## Documentation
 

@@ -1,0 +1,150 @@
+import { X } from "lucide-react";
+import { useEffect } from "react";
+import { ActivityRail } from "@/components/shell/ActivityRail";
+import { CommandPalette } from "@/components/shell/CommandPalette";
+import { GitLogDrawer } from "@/components/shell/GitLogDrawer";
+import { RepoActionModal } from "@/components/shell/RepoActionModal";
+import { RepoSidebar } from "@/components/shell/RepoSidebar";
+import { TopCommandBar } from "@/components/shell/TopCommandBar";
+import { WelcomeView } from "@/components/shell/WelcomeView";
+import { PhasePlaceholderView } from "@/components/views/PhasePlaceholderView";
+import { VIEW_SHORTCUTS } from "@/lib/keybindings";
+import { useRepoStore } from "@/stores/repoStore";
+import { applyThemeToDocument, useUiStore } from "@/stores/uiStore";
+
+export function App() {
+  const {
+    themeMode,
+    activeView,
+    sidebarOpen,
+    setActiveView,
+    toggleCommandPalette,
+    toggleLogDrawer,
+  } = useUiStore();
+
+  const {
+    activeRepoPath,
+    summaries,
+    errorBanner,
+    bootstrap,
+    fetchRepo,
+    pushRepo,
+    dismissError,
+  } = useRepoStore();
+
+  const activeRepo = activeRepoPath ? summaries[activeRepoPath] : undefined;
+
+  // Apply theme & subscribe to OS theme changes when in 'system' mode
+  useEffect(() => {
+    applyThemeToDocument(themeMode);
+    if (themeMode !== "system" || typeof window.matchMedia !== "function") {
+      return;
+    }
+    const mq = window.matchMedia("(prefers-color-scheme: light)");
+    const onChange = () => applyThemeToDocument("system");
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, [themeMode]);
+
+  // Bootstrap Tauri event streams & restore open repository tabs
+  useEffect(() => {
+    let cleanup: (() => void) | undefined;
+    void bootstrap().then((fn) => {
+      cleanup = fn;
+    });
+    return () => {
+      cleanup?.();
+    };
+  }, [bootstrap]);
+
+  // Global keyboard shortcuts
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const mod = e.ctrlKey || e.metaKey;
+      if (!mod) return;
+
+      const key = e.key.toLowerCase();
+      if (key === "k") {
+        e.preventDefault();
+        toggleCommandPalette();
+        return;
+      }
+
+      if (e.key === "`") {
+        e.preventDefault();
+        toggleLogDrawer();
+        return;
+      }
+
+      if (e.shiftKey && key === "f") {
+        e.preventDefault();
+        void fetchRepo();
+        return;
+      }
+
+      if (e.shiftKey && key === "p") {
+        e.preventDefault();
+        void pushRepo();
+        return;
+      }
+
+      if (!e.shiftKey && e.key in VIEW_SHORTCUTS) {
+        e.preventDefault();
+        setActiveView(VIEW_SHORTCUTS[e.key]);
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [fetchRepo, pushRepo, setActiveView, toggleCommandPalette, toggleLogDrawer]);
+
+  return (
+    <div
+      className="flex h-screen w-screen flex-col overflow-hidden"
+      style={{ backgroundColor: "var(--bg-canvas)", color: "var(--ink-primary)" }}
+    >
+      <TopCommandBar />
+
+      {errorBanner && (
+        <div
+          role="alert"
+          className="flex items-center justify-between border-b px-3 py-1.5 text-xs"
+          style={{
+            backgroundColor: "var(--sem-removed-subtle)",
+            borderColor: "var(--sem-removed)",
+            color: "var(--ink-primary)",
+          }}
+        >
+          <span className="truncate">{errorBanner}</span>
+          <button
+            type="button"
+            aria-label="Dismiss error"
+            onClick={dismissError}
+            className="ml-3 rounded p-0.5 hover:bg-black/20"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        <ActivityRail />
+        {sidebarOpen && <RepoSidebar />}
+
+        <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
+          {activeRepo ? (
+            <PhasePlaceholderView view={activeView} repo={activeRepo} />
+          ) : (
+            <WelcomeView />
+          )}
+        </main>
+      </div>
+
+      <GitLogDrawer />
+      <CommandPalette />
+      <RepoActionModal />
+    </div>
+  );
+}
+
+export default App;

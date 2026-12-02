@@ -1,0 +1,30 @@
+[package]
+name = "railhead"
+version = "0.1.0"
+description = "Cross-platform desktop Git Manager with CI/CD workflow & release management"
+authors = ["Sudhananda Biswas"]
+edition = "2021"
+
+[lib]
+name = "railhead_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["full"] }
+git2 = { version = "0.20", default-features = false }
+notify = "7"
+notify-debouncer-mini = "0.5"
+uuid = { version = "1", features = ["v4"] }
+chrono = { version = "0.4", features = ["serde"] }
+
+[dev-dependencies]
+tempfile = "3"
