@@ -6,6 +6,8 @@ import type {
   CommandLogEntry,
   CommandOutputEvent,
   CommitDetail,
+  ConflictFileContent,
+  ConflictState,
   FileDiff,
   GraphCommitRow,
   GraphQuery,
@@ -172,6 +174,33 @@ export const ipc = {
     baseOid: string,
     steps: RebaseStep[],
   ): Promise<RepoSummary> => invoke("run_interactive_rebase", { repoPath, baseOid, steps }),
+
+  // Phase 3: 3-Way Merge Conflict Resolver
+  getConflictState: (repoPath: string): Promise<ConflictState> =>
+    invoke("get_conflict_state", { repoPath }),
+  getConflictFile: (repoPath: string, filePath: string): Promise<ConflictFileContent> =>
+    invoke("get_conflict_file", { repoPath, filePath }),
+  resolveConflictFile: (
+    repoPath: string,
+    filePath: string,
+    resolvedContent: string | null,
+    deleteFile: boolean,
+  ): Promise<RepoSummary> =>
+    invoke("resolve_conflict_file", {
+      repoPath,
+      filePath,
+      resolvedContent,
+      deleteFile,
+    }),
+  useConflictSide: (
+    repoPath: string,
+    filePath: string,
+    side: "ours" | "theirs",
+  ): Promise<RepoSummary> => invoke("use_conflict_side", { repoPath, filePath, side }),
+  continueOperation: (repoPath: string): Promise<RepoSummary> =>
+    invoke("continue_operation", { repoPath }),
+  abortOperation: (repoPath: string): Promise<RepoSummary> =>
+    invoke("abort_operation", { repoPath }),
 
   onCommandStarted: (cb: (entry: CommandLogEntry) => void): Promise<UnlistenFn> =>
     listen<CommandLogEntry>("git:command-started", (ev) => cb(ev.payload)),

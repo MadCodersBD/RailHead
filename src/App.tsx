@@ -2,6 +2,8 @@ import { X } from "lucide-react";
 import { useEffect } from "react";
 import { ChangesView } from "@/components/changes/ChangesView";
 import { HistoryView } from "@/components/history/HistoryView";
+import { ConflictBanner } from "@/components/merge/ConflictBanner";
+import { MergeView } from "@/components/merge/MergeView";
 import { ModalHost } from "@/components/modals/ModalHost";
 import { ActivityRail } from "@/components/shell/ActivityRail";
 import { CommandPalette } from "@/components/shell/CommandPalette";
@@ -108,6 +110,20 @@ export function App() {
     >
       <TopCommandBar />
 
+      {activeRepo &&
+        (activeRepo.conflictedCount > 0 || activeRepo.inProgressState) &&
+        activeView !== "merge" && (
+          <ConflictBanner
+            compact
+            inProgress={activeRepo.inProgressState}
+            oursLabel={activeRepo.headBranch ?? "HEAD"}
+            theirsLabel="incoming"
+            conflictedCount={activeRepo.conflictedCount}
+            resolvedCount={activeRepo.stagedCount}
+            onOpenMergeView={() => setActiveView("merge")}
+          />
+        )}
+
       {errorBanner && (
         <div
           role="alert"
@@ -141,6 +157,8 @@ export function App() {
             <HistoryView repo={activeRepo} />
           ) : activeView === "changes" ? (
             <ChangesView repo={activeRepo} />
+          ) : activeView === "merge" ? (
+            <MergeView repo={activeRepo} />
           ) : (
             <PhasePlaceholderView view={activeView} repo={activeRepo} />
           )}

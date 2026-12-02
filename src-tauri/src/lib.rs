@@ -55,6 +55,12 @@ pub fn run() {
             commands::git_cmds::reset_to_commit,
             commands::git_cmds::get_rebase_commits,
             commands::git_cmds::run_interactive_rebase,
+            commands::merge_cmds::get_conflict_state,
+            commands::merge_cmds::get_conflict_file,
+            commands::merge_cmds::resolve_conflict_file,
+            commands::merge_cmds::use_conflict_side,
+            commands::merge_cmds::continue_operation,
+            commands::merge_cmds::abort_operation,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Railhead");

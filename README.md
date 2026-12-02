@@ -2,7 +2,7 @@
 
 A fast, cross-platform desktop Git Manager for **Windows and Linux** designed for everyday Git workflows, interactive commit history visualization, 3-way merge conflict resolution, and CI/CD Action workflow & Release management.
 
-> **Project Status:** Phase 2 Complete — Commit Graph, Surgical Diff Staging & Daily Git Operations. See [docs/implementation-plan.md](./docs/implementation-plan.md) for the full architecture and roadmap.
+> **Project Status:** Phase 3 Complete — Built-in 3-Way Merge Conflict Resolver. See [docs/implementation-plan.md](./docs/implementation-plan.md) for the full architecture and roadmap.
 
 ## Planned Capabilities
 

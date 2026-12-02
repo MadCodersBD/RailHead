@@ -234,3 +234,48 @@ export type ActiveModal =
   | { type: "reset-confirm"; oid: string; shortOid: string; summary: string }
   | { type: "interactive-rebase"; baseOid: string; baseShortOid: string }
   | null;
+
+// --- Phase 3: 3-Way Merge Conflict Resolver ---
+
+export interface ConflictedFileSummary {
+  path: string;
+  conflictCount: number;
+  hasBase: boolean;
+  hasOurs: boolean;
+  hasTheirs: boolean;
+  isBinary: boolean;
+}
+
+export interface ConflictState {
+  inProgress: string | null;
+  oursLabel: string;
+  theirsLabel: string;
+  conflictedFiles: ConflictedFileSummary[];
+  resolvedFiles: string[];
+}
+
+export interface ConflictBlock {
+  index: number;
+  startLine: number;
+  endLine: number;
+  oursText: string;
+  baseText: string | null;
+  theirsText: string;
+  oursLabel: string;
+  theirsLabel: string;
+}
+
+export interface ConflictFileContent {
+  path: string;
+  isBinary: boolean;
+  hasBase: boolean;
+  hasOurs: boolean;
+  hasTheirs: boolean;
+  baseContent: string | null;
+  oursContent: string | null;
+  theirsContent: string | null;
+  workingContent: string;
+  oursLabel: string;
+  theirsLabel: string;
+  blocks: ConflictBlock[];
+}
