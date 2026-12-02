@@ -1,0 +1,250 @@
+# Desktop Git Manager — Implementation Plan
+
+> **Status:** Draft / Awaiting Decisions on Open Questions  
+> **Working Codename:** **Keel** (final name TBD)  
+> **Target Platforms:** Windows & Linux (Desktop)
+
+---
+
+## 1. Goal Description
+
+Build a fast, lightweight, cross-platform desktop Git Manager for **Windows and Linux** that covers daily Git operations end-to-end alongside first-class **CI/CD Action Workflow management** and **Release / Package publishing**.
+
+Key capabilities:
+- **Daily Git workflow**: Multi-repository tabs, hunk/line-level staging, commit composer (amend, conventional commits, hooks, GPG/SSH signing), branches, tags, stashes, remotes, worktrees, interactive rebase, cherry-pick, reset, and blame.
+- **Interactive Commit Graph**: High-performance DAG visualization with deterministic branch lanes, ref pills, search/filter, and inline CI status indicators.
+- **Built-in Merge Conflict Resolver**: Automatic detection of merge/rebase/cherry-pick conflict states with a 3-way visual merge editor (Ours / Theirs / Base / Result) and per-hunk resolution controls.
+- **CI/CD Workflows & Releases**: Inspect GitHub Actions (with an extensible provider trait for GitLab/Forgejo), stream live ANSI job logs, trigger `workflow_dispatch` runs with auto-parsed input forms, browse/edit workflow YAML files, draft/publish Releases with auto-generated notes & asset uploads, and inspect published packages.
+
+---
+
+## 2. Name Suggestions
+
+Using **Keel** as the working codename until finalized:
+
+| Name | Vibe / Meaning | CLI / Binary | Why it fits |
+| :--- | :--- | :--- | :--- |
+| **Keel** *(Recommended)* | Structural spine of a ship | `keel` | Short (1 syllable), calm, evokes stability, navigation, and shipping releases cleanly. |
+| **Switchyard** | Railroad tracks splitting & merging | `switchyard` | Directly mirrors a commit DAG, parallel branch lanes, and CI/release dispatch. |
+| **Trellis** | Architectural lattice | `trellis` | Clean visual metaphor for branch graphs and structured CI/CD pipelines. |
+| **Railhead** | Where rail lines meet shipping | `railhead` | Crisp industrial tone pairing branch tracks with package/release delivery. |
+| **Arbor** | Latin for tree | `arbor` | Minimalist, timeless nod to Git commit trees and worktrees. |
+| **Strata** | Stacked geological layers | `strata` | Evokes commit layers, diffs, and versioned releases stacked cleanly. |
+
+---
+
+## 3. Desktop Stack Recommendation
+
+- **Recommended: Tauri v2 (Rust backend + React 19 + TypeScript + Vite + Tailwind CSS v4)**
+  - Local toolchain verified: `git 2.55.0`, `node v24.18.0`, `rustc 1.98.1`, `cargo 1.98.1`.
+  - Produces ~12 MB native installers (`.msi` / `.exe` on Windows via WebView2; `.AppImage` / `.deb` / `.rpm` on Linux via WebKitGTK) and ~50–80 MB idle RAM — ideal for a daily tool kept open alongside an IDE.
+  - Native OS Keyring integration (`keyring` crate → Windows Credential Manager & Linux Secret Service) keeps GitHub/GitLab tokens out of plaintext config files.
+- **Alternative: Electron + Node + React/TS**
+  - Pure TypeScript/Node stack if avoiding Rust maintenance is strongly preferred, at the cost of ~150 MB+ installers and higher idle RAM usage.
+
+---
+
+## 4. System Architecture
+
+```mermaid
+flowchart LR
+    subgraph Frontend["Frontend (React 19 + TypeScript + Vite)"]
+        UI["Workbench Views<br/>(History, Changes, Merge, Actions, Releases)"]
+        Store["State & Cache<br/>(Zustand + TanStack Query)"]
+        Vis["Virtualized Graph & Editors<br/>(SVG/Canvas Rail + CodeMirror 6)"]
+        IPC_FE["Typed Tauri IPC Layer"]
+    end
+
+    subgraph Backend["Backend (Tauri v2 / Rust)"]
+        Cmds["Tauri Commands & Event Streams"]
+        Watch["File System Watcher<br/>(notify crate)"]
+        subgraph GitEngine["Hybrid Git Engine"]
+            Read["Fast Read Path<br/>(git2 + Rust DAG Layout)"]
+            Write["CLI Write Path<br/>(git subprocess + live stream)"]
+        end
+        subgraph Forge["CI/CD & Forge Layer"]
+            Trait["ForgeProvider Trait"]
+            GH["GitHub Client<br/>(REST/GraphQL + OAuth Device Flow)"]
+            Yaml["Workflow YAML Parser<br/>(serde_yaml)"]
+        end
+        Keyring["OS Keyring<br/>(Win Cred Manager / Linux libsecret)"]
+    end
+
+    UI --> Store --> IPC_FE
+    Vis --> UI
+    IPC_FE <-->|Invoke & Stream Events| Cmds
+    Cmds --> Read
+    Cmds --> Write
+    Cmds --> Trait --> GH
+    Cmds --> Yaml
+    GH --> Keyring
+    Watch -->|debounced fs-change| Cmds
+```
+
+---
+
+## 5. Core Engineering Decisions
+
+### 5.1 Hybrid Git Engine (Fast Reads + 100% Compatible Writes)
+
+A pure `libgit2` implementation bypasses Git hooks (`pre-commit`, `husky`, `commit-msg`), SSH agent/config nuances, GPG/SSH commit signing, Git LFS filters, and credential helpers. Conversely, spawning `git` CLI processes for every scroll or hover makes large repos sluggish. We combine both:
+
+| Operation Category | Engine Used | Rationale |
+| :--- | :--- | :--- |
+| Commit DAG traversal, lane computation, refs, branches, tags, stashes | **Rust `git2` + structured `git rev-list` streaming** | Zero UI jank; computes deterministic graph lanes for 50k+ commits in milliseconds. |
+| Status, file diffs, hunk parsing, blame, file tree | **Rust `git2` + unified diff parser** | Instant diff updates and precise line/hunk patch generation. |
+| `commit`, `push`, `pull`, `fetch`, `merge`, `rebase`, `cherry-pick`, `checkout`, `stash`, `worktree` | **`git` CLI subprocess** | Preserves user's Git config, hooks, GPG/SSH signing, LFS, and OS credential helpers 100%. |
+| Hunk / line-level staging & discarding | **Patch generator + `git apply --cached`** | Reliable surgical staging without corrupting index state (with LF/CRLF normalization). |
+
+- **Command Audit Log Drawer**: Every write/network operation streams its exact `git ...` command and live stdout/stderr to a collapsible bottom drawer for full transparency and debugging.
+
+### 5.2 Deterministic Commit Graph Engine (Rust)
+
+1. Stream commits in `--topo-order` (with optional `--date-order` toggle) along with parent SHAs and ref decorations.
+2. Maintain active column slots (`lanes: Vec<Option<Oid>>`) as rows are walked top-to-bottom:
+   - Place each commit in its reserved column (or first free slot).
+   - Assign first parent to the same column (keeps main history straight); assign merge parents to existing reserved columns or new slots.
+   - Emit compact `GraphRow { oid, col, color_idx, incoming_edges, outgoing_edges, refs, ci_status }`.
+3. Render only visible rows in React via `@tanstack/react-virtual` (~60 DOM/SVG nodes regardless of repo size).
+
+### 5.3 Built-in 3-Way Merge Conflict Resolver
+
+- Automatically detects in-progress states (`MERGE_HEAD`, `REBASE_HEAD`, `CHERRY_PICK_HEAD`, `REVERT_HEAD`).
+- Extracts all three Git index stages directly (`stage 1: Base`, `stage 2: Ours`, `stage 3: Theirs`) so the 3-way editor shows clean ancestor context alongside conflict hunks.
+- Supports per-hunk `Accept Ours`, `Accept Theirs`, `Accept Both (Ours/Theirs)`, direct manual editing in the Result pane, syntax highlighting, conflict counter, `Mark Resolved` (`git add`), and `Continue` / `Abort`.
+
+### 5.4 CI/CD Action Workflows & Package Releases
+
+- **Provider-Agnostic `ForgeProvider` Trait**: Starts with **GitHub** (auto-detected from `origin` remote URL), architected cleanly to add **GitLab CI** and **Gitea/Forgejo** without UI rewrites.
+- **Authentication**: GitHub OAuth Device Flow (no client secret embedded in desktop binaries) or Personal Access Token, stored exclusively in the OS Keyring.
+- **Action Workflows**:
+  - Live workflow runs list with auto-refresh while runs are `queued` or `in_progress`.
+  - **Inline CI Status Pips** overlaid directly onto commit rows in the History Graph.
+  - Expandable Job DAG / step timeline with streaming **ANSI-colored searchable logs** and step timings.
+  - **Dynamic `workflow_dispatch` Runner**: Parses local `.github/workflows/*.yml` `on.workflow_dispatch.inputs` to render typed form controls (dropdowns, booleans, strings, branch selector).
+  - Re-run all jobs, Re-run failed jobs, Cancel run, Download build artifacts.
+  - Local workflow YAML inspector/editor with visual trigger & job-dependency overview + starter templates (Node, Rust, Python, Docker, Release).
+- **Releases & Packages**:
+  - SemVer tag assistant (`v1.2.3` with one-click Patch / Minor / Major bump).
+  - GitHub Release composer with **auto-generated release notes** from commits since the last tag, drag-and-drop binary asset uploads, and Draft / Pre-release toggles.
+  - Published packages viewer (GitHub Packages / GHCR container tags, npm/Cargo/PyPI version links) + one-click trigger for release workflows.
+
+### 5.5 Windows & Linux Platform Notes
+
+- **Windows**:
+  - Detect `git.exe` via `PATH` and standard install paths (`C:\Program Files\Git\cmd\git.exe`), hiding console windows with `CREATE_NO_WINDOW`.
+  - Normalize CRLF/LF cleanly in hunk patch generation and 3-way merge output so staging never introduces phantom line-ending diffs.
+  - Note: Local PowerShell execution policy may block `npm.ps1`, so scripts/automation should invoke `npm.cmd`.
+- **Linux**:
+  - Target WebKitGTK (`webkit2gtk-4.1`); package as `.AppImage`, `.deb`, and `.rpm`.
+  - Respect `SSH_AUTH_SOCK` and `GNUPGHOME` when spawning `git` subprocesses.
+
+---
+
+## 6. Proposed Project Structure
+
+```text
+GitManager/
+├── docs/                            # Architecture, UI mock plans, and maintenance docs
+├── README.md
+├── .gitignore
+├── package.json                     # Workspace scripts & deps (React 19, Vite, Tailwind v4, CodeMirror 6)
+├── tsconfig.json
+├── vite.config.ts
+├── index.html
+├── src/                             # React 19 + TypeScript Frontend
+│   ├── main.tsx
+│   ├── App.tsx
+│   ├── styles/
+│   │   ├── tokens.css               # Slate Foundry (dark) & Drafting Vellum (light) tokens
+│   │   └── base.css
+│   ├── lib/
+│   │   ├── ipc.ts                   # Typed wrappers around Tauri invoke() & listen()
+│   │   ├── keybindings.ts           # Global shortcut registry + Command Palette actions
+│   │   └── diff.ts                  # Intra-line word diff & hunk selection helpers
+│   ├── stores/
+│   │   ├── repoStore.ts             # Open repo tabs, active repo, branch/status state
+│   │   ├── uiStore.ts               # Active view, sidebar widths, theme, command drawer
+│   │   └── ciStore.ts               # Forge auth state, active workflow/run selection
+│   ├── components/
+│   │   ├── shell/                   # ActivityRail, TopCommandBar, RepoSidebar, GitLogDrawer, CommandPalette
+│   │   ├── history/                 # CommitGraphCanvas, CommitRow, CommitDetailPanel, FilterBar
+│   │   ├── changes/                 # FileStatusTree, HunkDiffViewer, CommitComposer
+│   │   ├── merge/                   # ConflictBanner, ThreeWayMergeEditor, ConflictFileList
+│   │   ├── actions/                 # WorkflowList, RunTimeline, AnsiLogViewer, DispatchModal, YamlVisualizer
+│   │   └── releases/                # ReleaseList, ReleaseEditor, SemverTagPicker, PackageList
+│   └── types/
+│       └── ipc.ts                   # Shared TypeScript interfaces mirroring Rust serde DTOs
+└── src-tauri/                       # Rust Backend (Tauri v2)
+    ├── Cargo.toml                   # tauri v2, git2, notify, reqwest, keyring, serde_yaml, tokio
+    ├── tauri.conf.json
+    └── src/
+        ├── main.rs
+        ├── lib.rs                   # Tauri plugin & command registration
+        ├── error.rs                 # Structured AppError serialized to frontend
+        ├── git/
+        │   ├── mod.rs
+        │   ├── repository.rs        # Open/discover/clone/init + repo cache
+        │   ├── graph.rs             # Topological commit walk + lane layout engine
+        │   ├── status.rs            # Working tree status, staged/unstaged/untracked
+        │   ├── diff.rs              # File & commit diffs, patch builder for hunk/line staging
+        │   ├── cli.rs               # Streaming git CLI runner + Command Log event emitter
+        │   ├── branches.rs          # Branch/tag/remote/stash/worktree operations
+        │   └── merge.rs             # Conflict state detection, 3-way base/ours/theirs extraction
+        ├── watcher/
+        │   └── mod.rs               # Debounced fs watcher (.git/HEAD, refs, index, workdir)
+        ├── forge/
+        │   ├── mod.rs               # ForgeProvider trait + remote URL parser
+        │   ├── auth.rs              # OAuth Device Flow + OS Keyring storage
+        │   ├── github.rs            # Actions, Runs, Jobs, Logs, Releases, Packages, PRs
+        │   └── workflow_yaml.rs     # Parse .github/workflows/*.yml (triggers, inputs, job DAG)
+        └── commands/                # Thin #[tauri::command] handlers
+            ├── git_cmds.rs
+            ├── merge_cmds.rs
+            ├── forge_cmds.rs
+            └── system_cmds.rs
+```
+
+---
+
+## 7. Phased Roadmap
+
+| Phase | Deliverables | Status |
+| :--- | :--- | :--- |
+| **Phase 1: Foundation, Shell & Git Core** | Tauri v2 scaffold, theme tokens, 4-zone workbench shell, multi-repo tabs, Open/Clone/Init, streaming `git` CLI runner + Log Drawer, file watcher, `Ctrl+K` Command Palette. | Planned |
+| **Phase 2: Commit Graph & Daily Git** | Rust DAG lane engine + virtualized History Graph, Commit Detail & Diff, Changes workspace with **hunk & line staging**, Commit Composer (amend, conventional commits, hooks), Branches/Tags/Stashes/Remotes/Worktrees, Interactive Rebase modal. | Planned |
+| **Phase 3: Built-in 3-Way Merge Resolver** | Conflict state detection, Git index stage 1/2/3 extraction, 3-Way Merge Editor (Ours/Theirs/Base/Result), per-hunk resolve actions, Continue/Abort banner. | Planned |
+| **Phase 4: CI/CD Actions & Releases** | GitHub OAuth Device Flow + Keyring, Actions dashboard, live ANSI log streaming, dynamic `workflow_dispatch` modal, inline graph CI pips, YAML visual inspector, Releases composer (SemVer + changelog + assets) & Packages view. | Planned |
+| **Phase 5: Polish & Packaging** | Image diff, blame view, keyboard navigation polish, 50k-commit perf profiling, Windows (`.msi`/`.exe`) + Linux (`.AppImage`/`.deb`/`.rpm`) release workflow, GitLab/Forgejo readiness. | Planned |
+
+---
+
+## 8. Verification Plan
+
+### Automated Tests
+1. **Rust Unit & Integration Tests** (`cargo test` in `src-tauri/`):
+   - Temporary Git repositories via `tempfile` covering DAG lane assignment (linear, branching, octopus/criss-cross merges), hunk/line staging (`git apply --cached`) with LF & CRLF files, and conflict stage 1/2/3 extraction.
+   - `.github/workflows/*.yml` parser tests (triggers, `workflow_dispatch` inputs, job `needs` graph).
+   - Mocked HTTP tests (`wiremock`) for `GitHubProvider` API responses (runs, logs, releases, rate limits).
+2. **Frontend Tests** (`npm.cmd run test` via Vitest + React Testing Library):
+   - Virtualized graph row rendering, hunk selection math, conflict resolution state transitions, and dynamic workflow dispatch form generation.
+3. **Static & Build Checks**:
+   - `npm.cmd run typecheck` (`tsc --noEmit`)
+   - `cargo clippy --all-targets -- -D warnings`
+   - `npm.cmd run tauri build`
+
+### Manual Verification
+1. **Daily Git Walkthrough**: Open a multi-branch repo; stage individual hunks and lines, commit (verifying pre-commit hooks run and appear in the Command Log drawer), create/switch/merge branches, stash with diff preview, and run an interactive rebase.
+2. **Conflict Resolution Walkthrough**: Trigger an overlapping 3-hunk merge conflict; resolve via `Accept Ours`, `Accept Theirs`, `Accept Both`, and manual edits; verify `Continue` creates a clean merge commit.
+3. **CI/CD & Release Walkthrough**: Connect a GitHub repo via OAuth Device Flow; stream live run logs, trigger a `workflow_dispatch` workflow with inputs, verify inline CI pips on the commit graph, and create a draft GitHub Release with an uploaded asset.
+4. **Cross-Platform Smoke Check**: Launch packaged app on Windows (WebView2) and verify Linux `.AppImage`/`.deb` builds.
+
+---
+
+## 9. Open Decisions (Before Phase 1 Execution)
+
+1. **App Name**: Confirm `Keel`, `Switchyard`, `Trellis`, `Railhead`, `Arbor`, `Strata`, or a custom name.
+2. **Desktop Stack**: Confirm **Tauri v2 (Rust + React/TS)** *(recommended)* vs **Electron (Node + React/TS)**.
+3. **Primary Git Host**: Confirm **GitHub** (Actions + Releases + Packages) first vs **GitLab CI / Forgejo**.
+4. **Package Registries**: Confirm whether built-in publish helpers are needed for `npm`, `cargo`/crates.io, `PyPI`, or Docker Hub beyond GitHub Releases & GitHub Packages.
+5. **Default Theme**: Slate Foundry (dark) with Drafting Vellum (light) toggle, or follow OS theme automatically.

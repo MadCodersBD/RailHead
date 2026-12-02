@@ -1,0 +1,30 @@
+# Keel *(Working Codename)* — Desktop Git & CI/CD Manager
+
+A fast, cross-platform desktop Git Manager for **Windows and Linux** designed for everyday Git workflows, interactive commit history visualization, 3-way merge conflict resolution, and CI/CD Action workflow & Release management.
+
+> **Project Status:** Planning & Architecture phase. See [docs/implementation-plan.md](./docs/implementation-plan.md) for the full design and open decisions.
+
+## Planned Capabilities
+
+- **Daily Git Operations**: Multi-repository tabs, hunk & line-level staging, commit composer (amend, conventional commits, hooks, GPG/SSH signing), branches, tags, stashes, remotes, worktrees, interactive rebase, cherry-pick, and blame.
+- **Interactive Commit Graph**: High-performance DAG visualization with deterministic branch lanes, ref pills, search/filter, and inline CI status pips.
+- **3-Way Merge Conflict Resolver**: Automatic detection of `MERGE_HEAD` / `REBASE_HEAD` / `CHERRY_PICK_HEAD` / `REVERT_HEAD` with Ours / Theirs / Base / editable Result panes and per-hunk actions.
+- **CI/CD Action Workflows & Releases**: Inspect GitHub Actions (extensible to GitLab/Forgejo), stream live ANSI job logs, trigger `workflow_dispatch` runs from auto-parsed YAML forms, draft/publish Releases with auto-generated notes & asset uploads, and inspect published packages.
+
+## Target Stack & Platforms
+
+- **Desktop Shell & Backend**: Tauri v2 (Rust + `git2` + `git` CLI hybrid engine + OS Keyring)
+- **Frontend**: React 19, TypeScript, Vite, Tailwind CSS v4, CodeMirror 6
+- **Platforms**: Windows (`.msi`, `.exe`) & Linux (`.AppImage`, `.deb`, `.rpm`)
+
+## Documentation
+
+All architecture, design tokens, UI wireframes, and roadmap updates live in [`docs/`](./docs/README.md):
+
+- [Documentation Index](./docs/README.md)
+- [Technical Implementation Plan](./docs/implementation-plan.md)
+- [UI Mock Plan & Design System](./docs/ui-mock-plan.md)
+
+### Maintaining Documentation
+
+Documentation is maintained alongside every feature, architectural decision, and UI update. Whenever code, commands, workflows, or UI screens change, update the corresponding document in `docs/` and this `README.md` as part of the same change.
