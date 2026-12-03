@@ -79,13 +79,9 @@ impl RepoWatcherManager {
 
 fn is_relevant_path(path: &Path) -> bool {
     let s = path.to_string_lossy().replace('\\', "/");
-    if s.contains("/node_modules/")
+    !(s.contains("/node_modules/")
         || s.contains("/target/")
         || s.contains("/.git/objects/")
         || s.contains("/.git/logs/")
-        || s.ends_with(".tmp")
-    {
-        return false;
-    }
-    true
+        || s.ends_with(".tmp"))
 }
