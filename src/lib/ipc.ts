@@ -179,6 +179,12 @@ export const ipc = {
   ): Promise<RepoSummary> => invoke("rename_branch", { repoPath, oldName, newName }),
   mergeBranch: (repoPath: string, branchName: string): Promise<RepoSummary> =>
     invoke("merge_branch", { repoPath, branchName }),
+  rebaseBranch: (repoPath: string, ontoBranch: string): Promise<RepoSummary> =>
+    invoke("rebase_branch", { repoPath, ontoBranch }),
+  checkoutRemoteBranch: (repoPath: string, remoteBranch: string): Promise<RepoSummary> =>
+    invoke("checkout_remote_branch", { repoPath, remoteBranch }),
+  pushBranch: (repoPath: string, branchName: string): Promise<RepoSummary> =>
+    invoke("push_branch", { repoPath, branchName }),
   createTag: (
     repoPath: string,
     name: string,

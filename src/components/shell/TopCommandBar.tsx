@@ -1,8 +1,10 @@
 import {
   ArrowDown,
   ArrowUp,
+  ArrowUpDown,
   FolderGit2,
   GitBranch,
+  Loader2,
   Monitor,
   Moon,
   Plus,
@@ -45,11 +47,13 @@ export function TopCommandBar() {
     activeRepoPath,
     summaries,
     busyAction,
+    pendingSyncByRepo,
     setActiveTab,
     closeTab,
     fetchRepo,
     pullRepo,
     pushRepo,
+    syncRepo,
   } = useRepoStore();
 
   const {
@@ -62,6 +66,7 @@ export function TopCommandBar() {
   const activeRepo: RepoSummary | undefined = activeRepoPath
     ? summaries[activeRepoPath]
     : undefined;
+  const hasPendingSync = Boolean(activeRepo && pendingSyncByRepo[activeRepo.path]);
 
   const ThemeIcon =
     themeMode === "system" ? Monitor : themeMode === "dark" ? Moon : Sun;
@@ -256,6 +261,41 @@ export function TopCommandBar() {
                   }}
                 >
                   {activeRepo.ahead}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              disabled={Boolean(busyAction)}
+              onClick={() => void syncRepo()}
+              title={
+                hasPendingSync
+                  ? "Sync paused on conflict — push is held until conflicts are resolved (click to open Merge Resolver)"
+                  : "Sync current branch (Pull then Push)"
+              }
+              className="flex h-7 items-center gap-1 rounded-[4px] border px-2.5 text-xs font-medium disabled:opacity-50"
+              style={{
+                borderColor: hasPendingSync ? "var(--sem-warn)" : "var(--border-hairline)",
+                backgroundColor: "var(--bg-elevated)",
+                color: "var(--ink-primary)",
+              }}
+            >
+              {busyAction?.startsWith("Syncing") ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <ArrowUpDown className="h-3.5 w-3.5" />
+              )}
+              <span>Sync</span>
+              {hasPendingSync && (
+                <span
+                  className="rounded px-1 text-[10px] font-semibold"
+                  style={{
+                    backgroundColor: "var(--sem-warn-subtle)",
+                    color: "var(--sem-warn)",
+                  }}
+                >
+                  Held
                 </span>
               )}
             </button>

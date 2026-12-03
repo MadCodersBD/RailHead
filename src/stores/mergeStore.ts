@@ -173,6 +173,14 @@ export const useMergeStore = create<MergeState>((set, get) => {
       try {
         const summary = await ipc.continueOperation(repoPath);
         await applySummaryUpdate(repoPath, summary);
+        if (
+          summary.conflictedCount === 0 &&
+          !summary.inProgressState &&
+          useRepoStore.getState().pendingSyncByRepo[repoPath]
+        ) {
+          await useRepoStore.getState().resumePendingSyncPush(repoPath);
+          await useGitDataStore.getState().refreshAllForRepo(repoPath);
+        }
         return true;
       } catch (err) {
         useRepoStore.setState({
@@ -187,6 +195,7 @@ export const useMergeStore = create<MergeState>((set, get) => {
       useRepoStore.setState({ busyAction: "Aborting operation…", errorBanner: null });
       try {
         const summary = await ipc.abortOperation(repoPath);
+        useRepoStore.getState().cancelPendingSync(repoPath);
         await applySummaryUpdate(repoPath, summary);
         return true;
       } catch (err) {

@@ -1,6 +1,13 @@
 import { create } from "zustand";
 import { extractErrorMessage, ipc, isTauriRuntime } from "@/lib/ipc";
+import { useUiStore } from "@/stores/uiStore";
 import type { AppInfo, CommandLogEntry, RecentRepo, RepoSummary } from "@/types/ipc";
+
+export interface PendingSyncState {
+  branch: string | null;
+  headOidBeforePull: string | null;
+  startedAt: number;
+}
 
 const RECENT_STORAGE_KEY = "railhead.recentRepos";
 const TABS_STORAGE_KEY = "railhead.openTabs";
@@ -52,6 +59,7 @@ interface RepoState {
   commandLogs: CommandLogEntry[];
   busyAction: string | null;
   errorBanner: string | null;
+  pendingSyncByRepo: Record<string, PendingSyncState>;
 
   bootstrap: () => Promise<() => void>;
   openRepo: (path: string) => Promise<void>;
@@ -63,6 +71,9 @@ interface RepoState {
   fetchRepo: () => Promise<void>;
   pullRepo: () => Promise<void>;
   pushRepo: () => Promise<void>;
+  syncRepo: () => Promise<void>;
+  resumePendingSyncPush: (repoPath: string) => Promise<void>;
+  cancelPendingSync: (repoPath: string) => void;
   checkoutBranch: (branchName: string) => Promise<void>;
   clearLogs: () => Promise<void>;
   dismissError: () => void;
@@ -100,6 +111,7 @@ export const useRepoStore = create<RepoState>((set, get) => {
     commandLogs: [],
     busyAction: null,
     errorBanner: null,
+    pendingSyncByRepo: {},
 
     bootstrap: async () => {
       if (!isTauriRuntime()) {
@@ -213,10 +225,13 @@ export const useRepoStore = create<RepoState>((set, get) => {
       set((state) => {
         const nextSummaries = { ...state.summaries };
         delete nextSummaries[path];
+        const nextPending = { ...state.pendingSyncByRepo };
+        delete nextPending[path];
         return {
           openTabs: nextTabs,
           activeRepoPath: nextActive,
           summaries: nextSummaries,
+          pendingSyncByRepo: nextPending,
         };
       });
     },
@@ -230,6 +245,21 @@ export const useRepoStore = create<RepoState>((set, get) => {
         set((state) => ({
           summaries: { ...state.summaries, [summary.path]: summary },
         }));
+
+        const pending = get().pendingSyncByRepo[path];
+        if (pending && summary.conflictedCount === 0 && !summary.inProgressState) {
+          if (
+            summary.headBranch === pending.branch &&
+            summary.headOid !== pending.headOidBeforePull
+          ) {
+            void get().resumePendingSyncPush(path);
+          } else if (
+            summary.headBranch !== pending.branch ||
+            summary.headOid === pending.headOidBeforePull
+          ) {
+            get().cancelPendingSync(path);
+          }
+        }
       } catch (err) {
         set({ errorBanner: extractErrorMessage(err) });
       }
@@ -281,6 +311,16 @@ export const useRepoStore = create<RepoState>((set, get) => {
         const summary = await ipc.gitPull(repoPath);
         upsertSummary(summary);
       } catch (err) {
+        if (isTauriRuntime()) {
+          try {
+            const latest = await ipc.getRepoSummary(repoPath);
+            set((state) => ({
+              summaries: { ...state.summaries, [latest.path]: latest },
+            }));
+          } catch {
+            // ignore best-effort summary refresh
+          }
+        }
         set({ errorBanner: extractErrorMessage(err) });
       } finally {
         set({ busyAction: null });
@@ -299,6 +339,127 @@ export const useRepoStore = create<RepoState>((set, get) => {
       } finally {
         set({ busyAction: null });
       }
+    },
+
+    syncRepo: async () => {
+      const repoPath = get().activeRepoPath;
+      if (!repoPath) return;
+      const currentSummary = get().summaries[repoPath];
+
+      if (get().pendingSyncByRepo[repoPath]) {
+        if (
+          currentSummary &&
+          (currentSummary.conflictedCount > 0 || Boolean(currentSummary.inProgressState))
+        ) {
+          useUiStore.getState().setActiveView("merge");
+          return;
+        }
+        await get().resumePendingSyncPush(repoPath);
+        return;
+      }
+
+      if (
+        currentSummary &&
+        (currentSummary.conflictedCount > 0 || Boolean(currentSummary.inProgressState))
+      ) {
+        set({ errorBanner: "Resolve active conflicts before syncing." });
+        useUiStore.getState().setActiveView("merge");
+        return;
+      }
+
+      const headOidBeforePull = currentSummary?.headOid ?? null;
+      const branch = currentSummary?.headBranch ?? null;
+      let pullCompleted = false;
+
+      set({ busyAction: "Syncing (pulling)…", errorBanner: null });
+
+      try {
+        const pullSummary = await ipc.gitPull(repoPath);
+        upsertSummary(pullSummary);
+
+        if (pullSummary.conflictedCount > 0 || Boolean(pullSummary.inProgressState)) {
+          set((state) => ({
+            pendingSyncByRepo: {
+              ...state.pendingSyncByRepo,
+              [repoPath]: {
+                branch: pullSummary.headBranch ?? branch,
+                headOidBeforePull,
+                startedAt: Date.now(),
+              },
+            },
+            busyAction: null,
+            errorBanner: null,
+          }));
+          useUiStore.getState().setActiveView("merge");
+          return;
+        }
+
+        pullCompleted = true;
+        set({ busyAction: "Syncing (pushing)…" });
+        const pushSummary = await ipc.gitPush(repoPath);
+        upsertSummary(pushSummary);
+        set({ busyAction: null });
+      } catch (err) {
+        if (!pullCompleted) {
+          let latest: RepoSummary | null = null;
+          try {
+            latest = await ipc.getRepoSummary(repoPath);
+          } catch {
+            latest = null;
+          }
+          if (latest) {
+            upsertSummary(latest);
+            if (latest.conflictedCount > 0 || Boolean(latest.inProgressState)) {
+              set((state) => ({
+                pendingSyncByRepo: {
+                  ...state.pendingSyncByRepo,
+                  [repoPath]: {
+                    branch: latest.headBranch ?? branch,
+                    headOidBeforePull,
+                    startedAt: Date.now(),
+                  },
+                },
+                busyAction: null,
+                errorBanner: null,
+              }));
+              useUiStore.getState().setActiveView("merge");
+              return;
+            }
+          }
+        }
+        set({ errorBanner: extractErrorMessage(err), busyAction: null });
+      }
+    },
+
+    resumePendingSyncPush: async (repoPath) => {
+      if (!get().pendingSyncByRepo[repoPath]) return;
+      set((state) => {
+        const nextPending = { ...state.pendingSyncByRepo };
+        delete nextPending[repoPath];
+        return {
+          pendingSyncByRepo: nextPending,
+          busyAction: "Syncing (pushing)…",
+          errorBanner: null,
+        };
+      });
+
+      try {
+        const pushSummary = await ipc.gitPush(repoPath);
+        upsertSummary(pushSummary);
+      } catch (err) {
+        set({ errorBanner: extractErrorMessage(err) });
+      } finally {
+        set({ busyAction: null });
+      }
+    },
+
+    cancelPendingSync: (repoPath) => {
+      set((state) => {
+        if (!state.pendingSyncByRepo[repoPath]) return state;
+        const nextPending = { ...state.pendingSyncByRepo };
+        delete nextPending[repoPath];
+        return { pendingSyncByRepo: nextPending };
+      });
     },
 
     checkoutBranch: async (branchName) => {

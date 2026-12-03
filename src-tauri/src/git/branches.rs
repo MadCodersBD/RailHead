@@ -272,6 +272,99 @@ pub async fn merge_branch(
     Ok(())
 }
 
+pub async fn rebase_branch(
+    app: Option<&AppHandle>,
+    log_store: &CommandLogStore,
+    repo_path: &str,
+    onto_branch: &str,
+) -> Result<(), AppError> {
+    let root = discover_repo_root(repo_path)?;
+    let trimmed = onto_branch.trim();
+    if trimmed.is_empty() {
+        return Err(AppError::GitCli("Target branch cannot be empty".to_string()));
+    }
+    run_git_streaming(app, log_store, Some(&root), &["rebase", trimmed]).await?;
+    Ok(())
+}
+
+pub async fn checkout_remote_branch(
+    app: Option<&AppHandle>,
+    log_store: &CommandLogStore,
+    repo_path: &str,
+    remote_branch: &str,
+) -> Result<(), AppError> {
+    let root = discover_repo_root(repo_path)?;
+    let trimmed = remote_branch.trim();
+    if trimmed.is_empty() {
+        return Err(AppError::GitCli("Remote branch cannot be empty".to_string()));
+    }
+    run_git_streaming(
+        app,
+        log_store,
+        Some(&root),
+        &["checkout", "--track", trimmed],
+    )
+    .await?;
+    Ok(())
+}
+
+pub async fn push_branch(
+    app: Option<&AppHandle>,
+    log_store: &CommandLogStore,
+    repo_path: &str,
+    branch_name: &str,
+) -> Result<(), AppError> {
+    let root = discover_repo_root(repo_path)?;
+    let trimmed = branch_name.trim();
+    if trimmed.is_empty() {
+        return Err(AppError::GitCli("Branch name cannot be empty".to_string()));
+    }
+
+    let remote = {
+        let repo = Repository::open(&root)?;
+        let refname = format!("refs/heads/{trimmed}");
+        let upstream_remote = repo
+            .branch_upstream_remote(&refname)
+            .ok()
+            .and_then(|buf| buf.as_str().map(ToString::to_string));
+
+        if let Some(name) = upstream_remote {
+            name
+        } else {
+            let remotes = repo.remotes()?;
+            let mut first: Option<String> = None;
+            let mut has_origin = false;
+            for r in remotes.iter().flatten() {
+                if r == "origin" {
+                    has_origin = true;
+                    break;
+                }
+                if first.is_none() {
+                    first = Some(r.to_string());
+                }
+            }
+            if has_origin {
+                "origin".to_string()
+            } else if let Some(r) = first {
+                r
+            } else {
+                return Err(AppError::GitCli(
+                    "No remote configured for push".to_string(),
+                ));
+            }
+        }
+    };
+
+    run_git_streaming(
+        app,
+        log_store,
+        Some(&root),
+        &["push", "-u", &remote, trimmed],
+    )
+    .await?;
+    Ok(())
+}
+
 pub async fn create_tag(
     app: Option<&AppHandle>,
     log_store: &CommandLogStore,
@@ -696,5 +789,89 @@ mod tests {
             .expect("pop stash");
         let content = std::fs::read_to_string(dir.path().join("f.txt")).expect("read");
         assert_eq!(content.trim_end(), "stash-me");
+    }
+
+    #[tokio::test]
+    async fn branch_rebase_push_and_remote_checkout_work() {
+        let local_dir = TempDir::new().expect("local temp");
+        let store = CommandLogStore::default();
+
+        let local_str = local_dir.path().to_string_lossy().to_string();
+        init_repository(&local_str, Some("main")).expect("init local");
+        configure_git_identity(local_dir.path(), &store).await;
+
+        std::fs::write(local_dir.path().join("a.txt"), "base\n").expect("write base");
+        stage_all(None, &store, &local_str).await.expect("stage base");
+        commit_changes(None, &store, &local_str, "init", false, false)
+            .await
+            .expect("commit base");
+
+        // push_branch should fail cleanly when no remote is configured
+        let no_remote_err = push_branch(None, &store, &local_str, "main")
+            .await
+            .unwrap_err();
+        assert!(no_remote_err
+            .to_string()
+            .contains("No remote configured for push"));
+
+        create_branch(None, &store, &local_str, "feat/topic", None, true)
+            .await
+            .expect("create feat/topic");
+        std::fs::write(local_dir.path().join("topic.txt"), "topic\n").expect("write topic");
+        stage_all(None, &store, &local_str).await.expect("stage topic");
+        commit_changes(None, &store, &local_str, "feat: topic", false, false)
+            .await
+            .expect("commit topic");
+
+        // Advance main, then rebase feat/topic onto main
+        run_git_streaming(None, &store, Some(local_dir.path()), &["checkout", "main"])
+            .await
+            .expect("checkout main");
+        std::fs::write(local_dir.path().join("main.txt"), "main\n").expect("write main");
+        stage_all(None, &store, &local_str).await.expect("stage main");
+        commit_changes(None, &store, &local_str, "chore: main update", false, false)
+            .await
+            .expect("commit main");
+
+        run_git_streaming(
+            None,
+            &store,
+            Some(local_dir.path()),
+            &["checkout", "feat/topic"],
+        )
+        .await
+        .expect("checkout feat/topic");
+        rebase_branch(None, &store, &local_str, "main")
+            .await
+            .expect("rebase onto main");
+        assert!(local_dir.path().join("main.txt").exists());
+        assert!(local_dir.path().join("topic.txt").exists());
+
+        // Simulate a fetched remote-tracking ref and checkout_remote_branch
+        {
+            let repo = Repository::open(local_dir.path()).expect("open repo");
+            repo.remote("origin", "https://example.com/org/repo.git")
+                .expect("add remote");
+            let head_oid = repo.head().expect("head").target().expect("head oid");
+            repo.reference(
+                "refs/remotes/origin/remote-feat",
+                head_oid,
+                true,
+                "simulate fetch",
+            )
+            .expect("create remote ref");
+        }
+
+        checkout_remote_branch(None, &store, &local_str, "origin/remote-feat")
+            .await
+            .expect("checkout remote branch");
+        let summary = get_repo_summary(&local_str).expect("summary");
+        assert_eq!(summary.head_branch.as_deref(), Some("remote-feat"));
+        let active_branch = summary
+            .local_branches
+            .iter()
+            .find(|b| b.name == "remote-feat")
+            .expect("remote-feat local branch");
+        assert_eq!(active_branch.upstream.as_deref(), Some("origin/remote-feat"));
     }
 }

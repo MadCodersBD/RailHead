@@ -244,8 +244,25 @@ export const useGitDataStore = create<GitDataState>((set, get) => ({
         busyAction: null,
       }));
       await get().refreshAllForRepo(repoPath);
+
+      const pending = useRepoStore.getState().pendingSyncByRepo[repoPath];
+      if (pending && summary.conflictedCount === 0 && !summary.inProgressState) {
+        if (
+          summary.headBranch === pending.branch &&
+          summary.headOid !== pending.headOidBeforePull
+        ) {
+          await useRepoStore.getState().resumePendingSyncPush(repoPath);
+          await get().refreshAllForRepo(repoPath);
+        } else {
+          useRepoStore.getState().cancelPendingSync(repoPath);
+        }
+      }
+
       return true;
     } catch (err) {
+      if (isTauriRuntime()) {
+        void useRepoStore.getState().refreshRepo(repoPath);
+      }
       useRepoStore.setState({
         busyAction: null,
         errorBanner: extractErrorMessage(err),

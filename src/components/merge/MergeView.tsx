@@ -4,6 +4,7 @@ import { ConflictBanner } from "@/components/merge/ConflictBanner";
 import { ConflictFileList } from "@/components/merge/ConflictFileList";
 import { ThreeWayMergeEditor } from "@/components/merge/ThreeWayMergeEditor";
 import { useMergeStore } from "@/stores/mergeStore";
+import { useRepoStore } from "@/stores/repoStore";
 import { useUiStore } from "@/stores/uiStore";
 import type { RepoSummary } from "@/types/ipc";
 
@@ -22,6 +23,8 @@ export function MergeView({ repo }: MergeViewProps) {
     abortOp,
   } = useMergeStore();
   const { setActiveView } = useUiStore();
+  const { pendingSyncByRepo, cancelPendingSync } = useRepoStore();
+  const syncPushHeld = Boolean(pendingSyncByRepo[repo.path]);
 
   useEffect(() => {
     void loadConflictState(repo.path);
@@ -86,6 +89,8 @@ export function MergeView({ repo }: MergeViewProps) {
         theirsLabel={conflictState?.theirsLabel ?? "incoming"}
         conflictedCount={conflictedFiles.length}
         resolvedCount={resolvedFiles.length}
+        syncPushHeld={syncPushHeld}
+        onCancelHeldPush={() => cancelPendingSync(repo.path)}
         onContinue={() => void continueOp(repo.path)}
         onAbort={() => void abortOp(repo.path)}
       />

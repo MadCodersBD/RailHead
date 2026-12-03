@@ -38,9 +38,11 @@ export function App() {
     activeRepoPath,
     summaries,
     errorBanner,
+    pendingSyncByRepo,
     bootstrap,
     fetchRepo,
     pushRepo,
+    cancelPendingSync,
     dismissError,
   } = useRepoStore();
 
@@ -165,6 +167,8 @@ export function App() {
             theirsLabel="incoming"
             conflictedCount={activeRepo.conflictedCount}
             resolvedCount={activeRepo.stagedCount}
+            syncPushHeld={Boolean(pendingSyncByRepo[activeRepo.path])}
+            onCancelHeldPush={() => cancelPendingSync(activeRepo.path)}
             onOpenMergeView={() => setActiveView("merge")}
           />
         )}

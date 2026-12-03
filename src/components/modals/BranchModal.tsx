@@ -73,7 +73,7 @@ export function BranchModal({
             <div className="text-[11px]" style={{ color: "var(--ink-secondary)" }}>
               Start point:{" "}
               <span className="font-mono-tabular" style={{ color: "var(--ink-primary)" }}>
-                {startPoint.slice(0, 7)}
+                {/^[0-9a-f]{40}$/i.test(startPoint) ? startPoint.slice(0, 7) : startPoint}
               </span>
             </div>
           )}

@@ -7,6 +7,8 @@ interface ConflictBannerProps {
   conflictedCount: number;
   resolvedCount: number;
   compact?: boolean;
+  syncPushHeld?: boolean;
+  onCancelHeldPush?: () => void;
   onOpenMergeView?: () => void;
   onContinue?: () => void;
   onAbort?: () => void;
@@ -19,6 +21,8 @@ export function ConflictBanner({
   conflictedCount,
   resolvedCount,
   compact = false,
+  syncPushHeld = false,
+  onCancelHeldPush,
   onOpenMergeView,
   onContinue,
   onAbort,
@@ -61,6 +65,17 @@ export function ConflictBanner({
             — {resolvedCount} of {totalCount} files resolved
           </span>
         )}
+        {syncPushHeld && (
+          <span
+            className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold"
+            style={{
+              backgroundColor: "var(--sem-warn-subtle)",
+              color: "var(--sem-warn)",
+            }}
+          >
+            Sync push held — will push after resolve
+          </span>
+        )}
       </div>
 
       <div className="flex shrink-0 items-center gap-1.5">
@@ -81,14 +96,29 @@ export function ConflictBanner({
               onClick={onContinue}
               title={
                 canContinue
-                  ? "Complete operation and create commit"
+                  ? syncPushHeld
+                    ? "Complete operation and resume held Sync push"
+                    : "Complete operation and create commit"
                   : "Resolve all conflicted files before continuing"
               }
               className="rounded-[4px] px-2.5 py-1 text-[11px] font-medium text-white disabled:opacity-45"
               style={{ backgroundColor: "var(--sem-added)" }}
             >
-              Continue
+              {syncPushHeld ? "Continue & Push" : "Continue"}
             </button>
+            {syncPushHeld && onCancelHeldPush && (
+              <button
+                type="button"
+                onClick={onCancelHeldPush}
+                className="rounded-[4px] border px-2.5 py-1 text-[11px] font-medium hover:bg-black/15"
+                style={{
+                  borderColor: "var(--border-strong)",
+                  color: "var(--ink-secondary)",
+                }}
+              >
+                Cancel Push
+              </button>
+            )}
             <button
               type="button"
               onClick={onAbort}

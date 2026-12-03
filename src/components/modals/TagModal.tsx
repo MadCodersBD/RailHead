@@ -64,7 +64,7 @@ export function TagModal({ repoPath, targetOid, onClose }: TagModalProps) {
             <div className="text-[11px]" style={{ color: "var(--ink-secondary)" }}>
               Target commit:{" "}
               <span className="font-mono-tabular" style={{ color: "var(--ink-primary)" }}>
-                {targetOid.slice(0, 7)}
+                {/^[0-9a-f]{40}$/i.test(targetOid) ? targetOid.slice(0, 7) : targetOid}
               </span>
             </div>
           )}

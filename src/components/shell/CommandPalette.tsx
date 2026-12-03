@@ -30,6 +30,7 @@ export function CommandPalette() {
     fetchRepo,
     pullRepo,
     pushRepo,
+    syncRepo,
     checkoutBranch,
   } = useRepoStore();
 
@@ -151,6 +152,12 @@ export function CommandPalette() {
           run: () => pushRepo(),
         },
         {
+          id: "git-sync",
+          label: "Sync current branch (Pull & Push)",
+          category: "Git",
+          run: () => syncRepo(),
+        },
+        {
           id: "git-stage-all",
           label: "Stage all working changes",
           category: "Git",
@@ -247,6 +254,7 @@ export function CommandPalette() {
     openTabs,
     pullRepo,
     pushRepo,
+    syncRepo,
     runRepoMutation,
     setActiveModal,
     setActiveTab,

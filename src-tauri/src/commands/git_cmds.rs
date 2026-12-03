@@ -354,6 +354,39 @@ pub async fn merge_branch(
 }
 
 #[tauri::command]
+pub async fn rebase_branch(
+    app: AppHandle,
+    log_store: State<'_, CommandLogStore>,
+    repo_path: String,
+    onto_branch: String,
+) -> Result<RepoSummary, AppError> {
+    branches::rebase_branch(Some(&app), &log_store, &repo_path, &onto_branch).await?;
+    get_repo_summary(&repo_path)
+}
+
+#[tauri::command]
+pub async fn checkout_remote_branch(
+    app: AppHandle,
+    log_store: State<'_, CommandLogStore>,
+    repo_path: String,
+    remote_branch: String,
+) -> Result<RepoSummary, AppError> {
+    branches::checkout_remote_branch(Some(&app), &log_store, &repo_path, &remote_branch).await?;
+    get_repo_summary(&repo_path)
+}
+
+#[tauri::command]
+pub async fn push_branch(
+    app: AppHandle,
+    log_store: State<'_, CommandLogStore>,
+    repo_path: String,
+    branch_name: String,
+) -> Result<RepoSummary, AppError> {
+    branches::push_branch(Some(&app), &log_store, &repo_path, &branch_name).await?;
+    get_repo_summary(&repo_path)
+}
+
+#[tauri::command]
 pub async fn create_tag(
     app: AppHandle,
     log_store: State<'_, CommandLogStore>,
