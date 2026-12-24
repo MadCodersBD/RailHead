@@ -52,6 +52,18 @@ A daily Git client sits open for 8 hours a day alongside an IDE. The commit grap
 
 ## 3. Screen Wireframes
 
+### History branch filter
+
+The branch filter is a searchable dropdown: type to narrow local and remote branches, arrow keys and Enter to pick, Escape to close.
+
+### Sidebar groups
+
+Local branches, Remotes, Stashes, Tags and Worktrees each scroll on their own and share the sidebar height (a short list only takes what it needs). Drag the divider between two open groups, or focus it and use the arrow keys, to change their shares; the choice is remembered.
+
+### Publishing a branch (top bar)
+
+A chip beside the current branch shows `Not published` or `→ origin/branch`; clicking it opens the publish / change-upstream dialog (remote, remote branch, the command it will run, Stop tracking). For an unpublished branch the Push button reads Publish, and Push or Sync open the same dialog. Unpublished branches carry a cloud-off icon in the sidebar, and New branch offers "Publish after creating" (off by default).
+
 ### Screen 1: Main Shell & Commit History Graph (`History`)
 
 Left 44px Activity Rail switches workspaces; collapsible 220px Repo Sidebar holds refs; center holds virtualized Rail Graph; bottom split holds Commit Inspector & Diff.

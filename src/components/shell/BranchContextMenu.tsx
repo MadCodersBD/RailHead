@@ -28,6 +28,7 @@ interface BranchContextMenuProps {
   onFilterHistory: (branch: BranchInfo) => void;
   onPull: () => void;
   onPush: (branch: BranchInfo) => void;
+  onChangeUpstream: (branch: BranchInfo) => void;
   onSync: () => void;
   onMerge: (branch: BranchInfo) => void;
   onRebase: (branch: BranchInfo) => void;
@@ -62,6 +63,7 @@ export function BranchContextMenu({
   onFilterHistory,
   onPull,
   onPush,
+  onChangeUpstream,
   onSync,
   onMerge,
   onRebase,
@@ -198,9 +200,20 @@ export function BranchContextMenu({
               {
                 type: "item" as const,
                 key: "push",
-                label: "Push",
+                label: branch.upstream ? "Push" : "Publish branch…",
                 icon: <ArrowUp className="h-3.5 w-3.5 shrink-0" />,
                 action: () => onPush(branch),
+              },
+            ]
+          : []),
+        ...(branch.upstream
+          ? [
+              {
+                type: "item" as const,
+                key: "upstream",
+                label: "Change upstream…",
+                icon: <ArrowUpDown className="h-3.5 w-3.5 shrink-0" />,
+                action: () => onChangeUpstream(branch),
               },
             ]
           : []),

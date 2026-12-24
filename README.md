@@ -45,6 +45,16 @@ cargo test --manifest-path src-tauri/Cargo.toml
 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 ```
 
+## Releasing
+
+1. `node scripts/version.mjs 0.3.0` sets the version everywhere. Commit it on a branch.
+2. Open a pull request into `main`. The release workflow builds the installers without publishing anything.
+3. Merge it. The workflow tests, builds and publishes `v0.3.0`. A version that is already released is skipped.
+
+A `v*` tag or a manual run does the same; a manual run can leave the release as a draft.
+
+Installed apps check for the latest published release at startup (or when you click the version in the status bar) and offer a download link. Updating is never forced. Drafts, pre-releases and tags that are not `vX.Y.Z` are ignored.
+
 ## Documentation
 
 All architecture, design tokens, UI wireframes, and roadmap updates live in [`docs/`](./docs/README.md):

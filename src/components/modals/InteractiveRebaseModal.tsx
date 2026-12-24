@@ -2,6 +2,8 @@ import { ArrowDown, ArrowUp, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ipc, isTauriRuntime } from "@/lib/ipc";
 import { useGitDataStore } from "@/stores/gitDataStore";
+import { useRepoStore } from "@/stores/repoStore";
+import { useUiStore } from "@/stores/uiStore";
 import type { RebaseAction, RebaseCommitItem } from "@/types/ipc";
 
 interface RebaseDraftStep extends RebaseCommitItem {
@@ -89,7 +91,12 @@ export function InteractiveRebaseModal({
     const ok = await runRepoMutation(repoPath, "Running interactive rebase…", () =>
       ipc.runInteractiveRebase(repoPath, baseOid, payload),
     );
-    if (ok) onClose();
+    if (!ok) return;
+    // A conflict leaves the rebase paused; take the user to where they resolve it.
+    if (useRepoStore.getState().summaries[repoPath]?.inProgressState) {
+      useUiStore.getState().setActiveView("merge");
+    }
+    onClose();
   };
 
   return (

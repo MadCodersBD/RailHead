@@ -10,7 +10,7 @@ const KEYRING_SERVICE: &str = "dev.railhead.app";
 const KEYRING_USER_GITHUB: &str = "github_token";
 const KEYRING_USER_GITLAB: &str = "gitlab_token";
 const KEYRING_USER_FORGEJO: &str = "forgejo_token";
-const USER_AGENT: &str = "Railhead/0.1.0";
+const USER_AGENT: &str = concat!("Railhead/", env!("CARGO_PKG_VERSION"));
 
 fn keyring_user_for(kind: ForgeKind) -> Option<&'static str> {
     match kind {

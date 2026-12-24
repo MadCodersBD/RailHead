@@ -15,6 +15,7 @@ import { KeyboardShortcutsModal } from "@/components/shell/KeyboardShortcutsModa
 import { RepoActionModal } from "@/components/shell/RepoActionModal";
 import { RepoSidebar } from "@/components/shell/RepoSidebar";
 import { TopCommandBar } from "@/components/shell/TopCommandBar";
+import { UpdateNotice } from "@/components/shell/UpdateNotice";
 import { WelcomeView } from "@/components/shell/WelcomeView";
 import { VIEW_SHORTCUTS } from "@/lib/keybindings";
 import { useCiStore } from "@/stores/ciStore";
@@ -221,6 +222,7 @@ export function App() {
       <RepoActionModal />
       <ModalHost />
       <ForgeAuthModal />
+      <UpdateNotice />
       <KeyboardShortcutsModal
         open={shortcutsModalOpen}
         onClose={() => setShortcutsModalOpen(false)}

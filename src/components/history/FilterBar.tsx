@@ -1,4 +1,5 @@
 import { RefreshCw, Search, X } from "lucide-react";
+import { BranchPicker } from "@/components/history/BranchPicker";
 import { useGitDataStore } from "@/stores/gitDataStore";
 import type { RepoSummary } from "@/types/ipc";
 
@@ -65,29 +66,11 @@ export function FilterBar({ repo }: FilterBarProps) {
         }}
       />
 
-      <select
-        aria-label="Filter by branch"
-        value={graphQuery.branch ?? ""}
-        onChange={(e) => applyAndRefresh({ branch: e.target.value || null })}
-        className="max-w-[160px] rounded-[4px] border px-2 py-1 text-xs"
-        style={{
-          backgroundColor: "var(--bg-input)",
-          borderColor: "var(--border-hairline)",
-          color: "var(--ink-primary)",
-        }}
-      >
-        <option value="">All branches</option>
-        {repo.localBranches.map((b) => (
-          <option key={b.name} value={b.name}>
-            {b.name}
-          </option>
-        ))}
-        {repo.remoteBranches.map((rb) => (
-          <option key={rb.name} value={rb.name}>
-            {rb.name}
-          </option>
-        ))}
-      </select>
+      <BranchPicker
+        value={graphQuery.branch ?? null}
+        branches={[...repo.localBranches, ...repo.remoteBranches]}
+        onChange={(branch) => applyAndRefresh({ branch })}
+      />
 
       <div
         className="flex overflow-hidden rounded-[4px] border text-[11px]"

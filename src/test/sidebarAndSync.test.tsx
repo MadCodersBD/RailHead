@@ -1,6 +1,10 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { FilterBar } from "@/components/history/FilterBar";
+import { UpdateNotice } from "@/components/shell/UpdateNotice";
+import { useUpdateStore } from "@/stores/updateStore";
 import { ConflictBanner } from "@/components/merge/ConflictBanner";
+import { ModalHost } from "@/components/modals/ModalHost";
 import { RepoSidebar } from "@/components/shell/RepoSidebar";
 import { TopCommandBar } from "@/components/shell/TopCommandBar";
 import { ipc } from "@/lib/ipc";
@@ -318,5 +322,89 @@ describe("Sidebar search, branch context menu, and Sync workflow", () => {
     expect(useRepoStore.getState().pendingSyncByRepo[REPO_PATH]).toBeUndefined();
     expect(useRepoStore.getState().errorBanner).toContain("Could not resolve host");
     expect(pushSpy).not.toHaveBeenCalled();
+  });
+
+  it("offers Publish for an untracked HEAD and publishes to the chosen remote branch", async () => {
+    const unpublished: RepoSummary = {
+      ...baseSummary,
+      ahead: 0,
+      behind: 0,
+      localBranches: [{ ...baseSummary.localBranches[0], upstream: null }],
+    };
+    useRepoStore.setState({ summaries: { [REPO_PATH]: unpublished } });
+    const pushSpy = vi.spyOn(ipc, "gitPush");
+    const publishSpy = vi.spyOn(ipc, "pushBranch").mockResolvedValue(baseSummary);
+    vi.spyOn(useGitDataStore.getState(), "refreshAllForRepo").mockResolvedValue();
+
+    render(
+      <>
+        <TopCommandBar />
+        <ModalHost />
+      </>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Publish" }));
+    fireEvent.change(screen.getByLabelText("Remote branch"), { target: { value: "trunk" } });
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Publish" }));
+    await waitFor(() =>
+      expect(publishSpy).toHaveBeenCalledWith(REPO_PATH, "main", "origin", "trunk"),
+    );
+    expect(pushSpy).not.toHaveBeenCalled();
+  });
+
+  it("re-points to an existing remote branch without pushing", async () => {
+    const setSpy = vi.spyOn(ipc, "setUpstream").mockResolvedValue(baseSummary);
+    vi.spyOn(useGitDataStore.getState(), "refreshAllForRepo").mockResolvedValue();
+
+    render(
+      <>
+        <TopCommandBar />
+        <ModalHost />
+      </>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "\u2192 origin/main" }));
+    fireEvent.change(screen.getByLabelText("Remote branch"), {
+      target: { value: "release-2.0" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Set upstream" }));
+
+    await waitFor(() =>
+      expect(setSpy).toHaveBeenCalledWith(REPO_PATH, "main", "origin", "release-2.0"),
+    );
+  });
+
+  it("searches the history branch filter and picks a branch from the keyboard", () => {
+    const loadSpy = vi.spyOn(useGitDataStore.getState(), "loadGraph").mockResolvedValue();
+    render(<FilterBar repo={baseSummary} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Filter by branch" }));
+    const search = screen.getByRole("combobox", { name: "Search branches to filter by" });
+    fireEvent.change(search, { target: { value: "release" } });
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "origin/release-2.0",
+    ]);
+    fireEvent.keyDown(search, { key: "Enter" });
+
+    expect(useGitDataStore.getState().graphQuery.branch).toBe("origin/release-2.0");
+    expect(loadSpy).toHaveBeenCalledWith(REPO_PATH);
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  });
+
+  it("offers a new release without forcing it, and remembers a skipped one", async () => {
+    Object.defineProperty(window, "__TAURI_INTERNALS__", { value: {}, configurable: true });
+    localStorage.removeItem("railhead.skippedUpdate");
+    vi.spyOn(ipc, "checkForUpdate").mockResolvedValue({ version: "9.0.0", url: "https://x" });
+
+    render(<UpdateNotice />);
+    expect(await screen.findByText("Railhead 9.0.0 is available.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Skip this version" }));
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+
+    // The startup check stays quiet; asking by hand still shows it.
+    await act(() => useUpdateStore.getState().check());
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    await act(() => useUpdateStore.getState().check(true));
+    expect(screen.getByText("Railhead 9.0.0 is available.")).toBeInTheDocument();
+
+    Reflect.deleteProperty(window, "__TAURI_INTERNALS__");
   });
 });

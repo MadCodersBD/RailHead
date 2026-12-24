@@ -34,6 +34,28 @@ a:focus-visible {
   outline-offset: -1px;
 }
 
+/* Sidebar group divider: only where another open group sits above to share with. */
+.sidebar-resize-handle {
+  display: none;
+  position: absolute;
+  inset: -3px 0 auto;
+  height: 6px;
+  cursor: row-resize;
+  touch-action: none;
+  z-index: 1;
+}
+
+[data-open-section] ~ [data-open-section] > .sidebar-resize-handle {
+  display: block;
+}
+
+.sidebar-resize-handle:hover,
+.sidebar-resize-handle:active,
+.sidebar-resize-handle:focus-visible {
+  background-color: var(--accent-primary);
+  outline: none;
+}
+
 /* Precision hairline scrollbars */
 ::-webkit-scrollbar {
   width: 8px;

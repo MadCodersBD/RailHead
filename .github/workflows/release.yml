@@ -1,15 +1,22 @@
+# Pull request into main: build the installers, publish nothing.
+# Merge (or push) to main, a v* tag, or a manual run: if this version has not
+# been released, test it, build into a draft release, then publish the draft
+# once every installer is uploaded. Bump the version with scripts/version.mjs.
 name: Release
 
 on:
   push:
+    branches: [ main ]
     tags:
       - "v*"
+  pull_request:
+    branches: [ main ]
   workflow_dispatch:
     inputs:
       draft:
-        description: Create release as draft
+        description: Leave the release as a draft
         required: false
-        default: true
+        default: false
         type: boolean
       prerelease:
         description: Mark release as pre-release
@@ -18,11 +25,72 @@ on:
         type: boolean
 
 permissions:
-  contents: write
+  contents: read
+
+# One release run per ref at a time, so two cannot fill the same draft.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  publish-tauri:
+  plan:
+    runs-on: ubuntu-latest
+    # Listing draft releases needs write access; a fork's pull request is read-only anyway.
+    permissions:
+      contents: write
+    outputs:
+      build: ${{ steps.plan.outputs.build }}
+      release_id: ${{ steps.plan.outputs.release_id }}
+      tag: ${{ steps.plan.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # A tag must match the version built into the installers, or the app's
+      # update check would offer the wrong thing.
+      - name: Check version consistency
+        run: node scripts/version.mjs --check ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+
+      - id: plan
+        name: Decide what to do
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PRERELEASE: ${{ inputs.prerelease == true }}
+        run: |
+          tag="v$(node -p 'require("./package.json").version')"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+          if [ "$EVENT" = "pull_request" ]; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [ "$(gh release view "$tag" --json isDraft -q .isDraft 2>/dev/null)" = "false" ]; then
+            echo "$tag is already released; nothing to do."
+            exit 0
+          fi
+
+          # Created once here, so the build jobs cannot each create their own.
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --draft --target "$GITHUB_SHA" --title "Railhead $tag" \
+              --notes 'Desktop installers for Windows (`.msi`, `.exe`) and Linux (`.AppImage`, `.deb`, `.rpm`).' \
+              --prerelease="$PRERELEASE"
+          fi
+          echo "release_id=$(gh release view "$tag" --json databaseId -q .databaseId)" >> "$GITHUB_OUTPUT"
+          echo "build=true" >> "$GITHUB_OUTPUT"
+
+  test:
+    needs: plan
+    # Pull requests are already tested by the CI workflow.
+    if: needs.plan.outputs.release_id != ''
+    uses: ./.github/workflows/ci.yml
+
+  build:
     name: Build (${{ matrix.platform }})
+    needs: [ plan, test ]
+    if: ${{ !cancelled() && needs.plan.outputs.build == 'true' && needs.test.result != 'failure' }}
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -57,14 +125,23 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
-      - name: Build and upload Tauri installers
+      # Without a release id (pull requests) this only builds.
+      - name: Build Tauri installers
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: "Railhead ${{ github.ref_name }}"
-          releaseBody: "Desktop installers for Windows (`.msi`, `.exe`) and Linux (`.AppImage`, `.deb`, `.rpm`)."
-          releaseDraft: ${{ inputs.draft != '' && inputs.draft || true }}
-          prerelease: ${{ inputs.prerelease == true }}
+          releaseId: ${{ needs.plan.outputs.release_id }}
           args: ${{ matrix.args }}
+
+  publish:
+    needs: [ plan, build ]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.plan.outputs.release_id != '' && inputs.draft != true }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Publish the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "${{ needs.plan.outputs.tag }}" --draft=false --repo "$GITHUB_REPOSITORY"

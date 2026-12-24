@@ -2,6 +2,8 @@ import { X } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { ipc } from "@/lib/ipc";
 import { useGitDataStore } from "@/stores/gitDataStore";
+import { useRepoStore } from "@/stores/repoStore";
+import { useUiStore } from "@/stores/uiStore";
 
 interface BranchModalProps {
   repoPath: string;
@@ -21,6 +23,10 @@ export function BranchModal({
   const { runRepoMutation } = useGitDataStore();
   const [name, setName] = useState(mode === "rename" ? oldName ?? "" : "");
   const [checkout, setCheckout] = useState(true);
+  const [publish, setPublish] = useState(false);
+  const hasRemotes = useRepoStore(
+    (s) => (s.summaries[repoPath]?.remotes.length ?? 0) > 0,
+  );
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -36,7 +42,12 @@ export function BranchModal({
             ipc.renameBranch(repoPath, oldName ?? "", trimmed),
           );
 
-    if (ok) onClose();
+    if (!ok) return;
+    if (publish) {
+      useUiStore.getState().setActiveModal({ type: "branch-upstream", branchName: trimmed });
+    } else {
+      onClose();
+    }
   };
 
   return (
@@ -105,6 +116,17 @@ export function BranchModal({
                 onChange={(e) => setCheckout(e.target.checked)}
               />
               <span>Switch to new branch immediately</span>
+            </label>
+          )}
+
+          {mode === "create" && hasRemotes && (
+            <label className="flex cursor-pointer items-center gap-2 text-xs" style={{ color: "var(--ink-secondary)" }}>
+              <input
+                type="checkbox"
+                checked={publish}
+                onChange={(e) => setPublish(e.target.checked)}
+              />
+              <span>Publish after creating</span>
             </label>
           )}
 

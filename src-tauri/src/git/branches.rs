@@ -1,9 +1,11 @@
 use crate::error::AppError;
 use crate::git::cli::{run_git_streaming, run_git_with_stdin, CommandLogStore};
 use crate::git::diff::{build_patch_bytes, get_working_file_diff};
+use crate::git::merge::run_rebase;
 use crate::git::repository::discover_repo_root;
-use git2::{Oid, Repository, Sort};
+use git2::{BranchType, Oid, Repository, RepositoryState, Sort};
 use serde::{Deserialize, Serialize};
+use std::path::Path;
 use tauri::AppHandle;
 
 #[derive(Debug, Clone, Serialize)]
@@ -218,6 +220,18 @@ pub async fn create_branch(
         vec!["branch", trimmed]
     };
     if let Some(sp) = start_point.map(str::trim).filter(|s| !s.is_empty()) {
+        // Git would make a branch cut from `origin/main` track it; only keep
+        // that when the names match, i.e. it is a local copy of that branch.
+        let repo = Repository::open(&root)?;
+        if repo.find_branch(sp, BranchType::Remote).is_ok() {
+            let remote = repo.branch_remote_name(&format!("refs/remotes/{sp}"))?;
+            let source = remote
+                .as_str()
+                .and_then(|remote| sp.strip_prefix(remote)?.strip_prefix('/'));
+            if source != Some(trimmed) {
+                args.insert(1, "--no-track");
+            }
+        }
         args.push(sp);
     }
     run_git_streaming(app, log_store, Some(&root), &args).await?;
@@ -308,60 +322,112 @@ pub async fn checkout_remote_branch(
     Ok(())
 }
 
+/// A branch on a configured remote, chosen by the user.
+pub struct RemoteTarget {
+    pub remote: String,
+    pub branch: String,
+}
+
+impl RemoteTarget {
+    pub fn from_parts(remote: Option<String>, branch: Option<String>) -> Option<Self> {
+        Some(Self {
+            remote: remote?,
+            branch: branch?,
+        })
+    }
+}
+
+fn require_local_branch(repo: &Repository, name: &str) -> Result<(), AppError> {
+    repo.find_branch(name, BranchType::Local)?;
+    Ok(())
+}
+
+/// Pushes a local branch. With a target it publishes there and tracks it;
+/// without one it goes where Git is configured to send it, publishing to the
+/// default remote if the branch has no upstream yet.
 pub async fn push_branch(
     app: Option<&AppHandle>,
     log_store: &CommandLogStore,
     repo_path: &str,
     branch_name: &str,
+    target: Option<RemoteTarget>,
 ) -> Result<(), AppError> {
     let root = discover_repo_root(repo_path)?;
     let trimmed = branch_name.trim();
     if trimmed.is_empty() {
         return Err(AppError::GitCli("Branch name cannot be empty".to_string()));
     }
+    let local_ref = format!("refs/heads/{trimmed}");
 
-    let remote = {
+    let args: Vec<String> = {
         let repo = Repository::open(&root)?;
-        let refname = format!("refs/heads/{trimmed}");
-        let upstream_remote = repo
-            .branch_upstream_remote(&refname)
-            .ok()
-            .and_then(|buf| buf.as_str().map(ToString::to_string));
-
-        if let Some(name) = upstream_remote {
-            name
+        require_local_branch(&repo, trimmed)?;
+        if let Some(target) = target {
+            // Only a configured remote, so the value can never act as an option.
+            repo.find_remote(&target.remote)?;
+            vec![
+                "-u".into(),
+                target.remote,
+                format!("{local_ref}:refs/heads/{}", target.branch.trim()),
+            ]
         } else {
-            let remotes = repo.remotes()?;
-            let mut first: Option<String> = None;
-            let mut has_origin = false;
-            for r in remotes.iter().flatten() {
-                if r == "origin" {
-                    has_origin = true;
-                    break;
+            let config = repo.config()?;
+            let setting = |key: String| config.get_string(&key).ok();
+            let push_remote = setting(format!("branch.{trimmed}.pushRemote"))
+                .or_else(|| setting("remote.pushDefault".to_string()));
+            let remote = setting(format!("branch.{trimmed}.remote"));
+            let merge = setting(format!("branch.{trimmed}.merge"));
+            match (push_remote, remote, merge) {
+                // Triangular workflow: push elsewhere, keep tracking the upstream.
+                (Some(push_remote), _, Some(_)) => vec![push_remote, local_ref],
+                (None, Some(remote), Some(merge)) => {
+                    vec![remote, format!("{local_ref}:{merge}")]
                 }
-                if first.is_none() {
-                    first = Some(r.to_string());
+                (push_remote, ..) => {
+                    let remote = match push_remote {
+                        Some(name) => name,
+                        None => default_remote(&repo)?,
+                    };
+                    vec!["-u".into(), remote, local_ref]
                 }
-            }
-            if has_origin {
-                "origin".to_string()
-            } else if let Some(r) = first {
-                r
-            } else {
-                return Err(AppError::GitCli(
-                    "No remote configured for push".to_string(),
-                ));
             }
         }
     };
 
-    run_git_streaming(
-        app,
-        log_store,
-        Some(&root),
-        &["push", "-u", &remote, trimmed],
-    )
-    .await?;
+    let mut full = vec!["push"];
+    full.extend(args.iter().map(String::as_str));
+    run_git_streaming(app, log_store, Some(&root), &full).await?;
+    Ok(())
+}
+
+fn default_remote(repo: &Repository) -> Result<String, AppError> {
+    let remotes = repo.remotes()?;
+    let names: Vec<&str> = remotes.iter().flatten().collect();
+    names
+        .iter()
+        .find(|name| **name == "origin")
+        .or_else(|| names.first())
+        .map(ToString::to_string)
+        .ok_or_else(|| AppError::GitCli("No remote configured for push".to_string()))
+}
+
+/// Points a local branch at an existing remote branch, or stops tracking.
+pub async fn set_upstream(
+    app: Option<&AppHandle>,
+    log_store: &CommandLogStore,
+    repo_path: &str,
+    branch_name: &str,
+    target: Option<RemoteTarget>,
+) -> Result<(), AppError> {
+    let root = discover_repo_root(repo_path)?;
+    let trimmed = branch_name.trim();
+    require_local_branch(&Repository::open(&root)?, trimmed)?;
+
+    let option = match target {
+        Some(t) => format!("--set-upstream-to=refs/remotes/{}/{}", t.remote, t.branch),
+        None => "--unset-upstream".to_string(),
+    };
+    run_git_streaming(app, log_store, Some(&root), &["branch", &option, trimmed]).await?;
     Ok(())
 }
 
@@ -558,133 +624,85 @@ pub async fn run_interactive_rebase(
     }
 
     let root = discover_repo_root(repo_path)?;
-    let original_branch = {
+    // Message files must outlive a paused rebase, so they live in the git dir.
+    let state_dir = {
         let repo = Repository::open(&root)?;
-        if repo.head_detached().unwrap_or(false) {
-            None
-        } else {
-            repo.head()
-                .ok()
-                .and_then(|h| h.shorthand().map(ToString::to_string))
+        // Checked first: rewriting the files would corrupt a paused rebase.
+        if repo.state() != RepositoryState::Clean {
+            return Err(AppError::GitCli(
+                "Finish or abort the operation in progress before rebasing".to_string(),
+            ));
         }
+        repo.path().join("railhead-rebase")
+    };
+    std::fs::create_dir_all(&state_dir)?;
+
+    // Git runs the sequence editor and `exec` lines through its own POSIX shell.
+    let shell_quote = |path: &Path| {
+        let path = path.to_string_lossy().replace('\\', "/");
+        format!("'{}'", path.replace('\'', r"'\''"))
     };
 
-    run_git_streaming(
-        app,
-        log_store,
-        Some(&root),
-        &["checkout", "--detach", base_oid.trim()],
-    )
-    .await?;
-
-    for step in &steps {
-        let oid = step.oid.trim();
-        match step.action.as_str() {
-            "drop" => continue,
-            "pick" => {
-                run_git_streaming(app, log_store, Some(&root), &["cherry-pick", oid]).await?;
+    let repo = Repository::open(&root)?;
+    let mut todo = String::new();
+    for (index, step) in steps.iter().enumerate() {
+        // Parsing keeps anything but a commit id out of the todo script.
+        let oid = Oid::from_str(step.oid.trim())?;
+        // A todo line cannot replay a merge; leaving it out is how to drop one.
+        if repo.find_commit(oid)?.parent_count() > 1 {
+            if step.action == "drop" {
+                continue;
             }
-            "reword" => {
-                run_git_streaming(app, log_store, Some(&root), &["cherry-pick", oid]).await?;
-                let new_msg = step.message.as_deref().unwrap_or("").trim();
-                if !new_msg.is_empty() {
-                    run_git_with_stdin(
-                        app,
-                        log_store,
-                        Some(&root),
-                        &["commit", "--amend", "-F", "-"],
-                        Some(new_msg.as_bytes()),
-                        &[],
-                    )
-                    .await?;
-                }
-            }
-            "fixup" => {
-                run_git_streaming(
-                    app,
-                    log_store,
-                    Some(&root),
-                    &["cherry-pick", "--no-commit", oid],
-                )
-                .await?;
-                run_git_streaming(
-                    app,
-                    log_store,
-                    Some(&root),
-                    &["commit", "--amend", "--no-edit"],
-                )
-                .await?;
-            }
-            "squash" => {
-                let (prev_msg, squash_msg) = {
-                    let repo = Repository::open(&root)?;
-                    let head_msg = repo
-                        .head()?
-                        .peel_to_commit()?
-                        .message()
-                        .unwrap_or("")
-                        .trim_end()
-                        .to_string();
-                    let target_oid = Oid::from_str(oid)?;
-                    let target_msg = repo
-                        .find_commit(target_oid)?
-                        .message()
-                        .unwrap_or("")
-                        .trim_end()
-                        .to_string();
-                    (head_msg, target_msg)
-                };
-
-                run_git_streaming(
-                    app,
-                    log_store,
-                    Some(&root),
-                    &["cherry-pick", "--no-commit", oid],
-                )
-                .await?;
-
-                let combined = step
-                    .message
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .map(ToString::to_string)
-                    .unwrap_or_else(|| format!("{prev_msg}\n\n{squash_msg}"));
-
-                run_git_with_stdin(
-                    app,
-                    log_store,
-                    Some(&root),
-                    &["commit", "--amend", "-F", "-"],
-                    Some(combined.as_bytes()),
-                    &[],
-                )
-                .await?;
-            }
-            _ => {
-                run_git_streaming(app, log_store, Some(&root), &["cherry-pick", oid]).await?;
-            }
+            return Err(AppError::GitCli(format!(
+                "Cannot rebase merge commit {oid}; set it to drop or choose a later base"
+            )));
+        }
+        let message = step
+            .message
+            .as_deref()
+            .map(str::trim)
+            .filter(|m| !m.is_empty());
+        let (command, new_message) = match step.action.as_str() {
+            "drop" => ("drop", None),
+            "reword" => ("pick", message),
+            // `fixup` + amend replaces the combined message with the edited one.
+            "squash" if message.is_some() => ("fixup", message),
+            "squash" => ("squash", None),
+            "fixup" => ("fixup", None),
+            _ => ("pick", None),
+        };
+        todo.push_str(&format!("{command} {oid}\n"));
+        if let Some(text) = new_message {
+            let file = state_dir.join(format!("message-{index}"));
+            std::fs::write(&file, text)?;
+            todo.push_str(&format!("exec git commit --amend -F {}\n", shell_quote(&file)));
         }
     }
+    let todo_file = state_dir.join("todo");
+    std::fs::write(&todo_file, todo)?;
+    let sequence_editor = format!("cp {}", shell_quote(&todo_file));
 
-    if let Some(branch) = original_branch {
-        run_git_streaming(
-            app,
-            log_store,
-            Some(&root),
-            &["checkout", "-B", &branch, "HEAD"],
-        )
-        .await?;
-    }
-
-    Ok(())
+    run_rebase(
+        app,
+        log_store,
+        &root,
+        &[
+            "rebase",
+            "--interactive",
+            "--autostash",
+            "--reschedule-failed-exec",
+            base_oid.trim(),
+        ],
+        &[("GIT_SEQUENCE_EDITOR", &sequence_editor)],
+    )
+    .await
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::git::merge::{abort_operation, continue_operation, resolve_conflict_file};
     use crate::git::repository::{get_repo_summary, init_repository};
-    use std::path::Path;
     use tempfile::TempDir;
 
     async fn configure_git_identity(dir: &Path, store: &CommandLogStore) {
@@ -791,6 +809,229 @@ mod tests {
         assert_eq!(content.trim_end(), "stash-me");
     }
 
+    /// main: base -> "two" -> "three" (same line) -> adds g.txt
+    async fn setup_rebase_repo() -> (TempDir, String, CommandLogStore, String, Vec<String>) {
+        let dir = TempDir::new().expect("temp");
+        let path = dir.path().to_string_lossy().to_string();
+        init_repository(&path, Some("main")).expect("init");
+        let store = CommandLogStore::default();
+        configure_git_identity(dir.path(), &store).await;
+
+        let mut base = String::new();
+        for (file, content, message) in [
+            ("f.txt", "one\n", "base"),
+            ("f.txt", "two\n", "set two"),
+            ("f.txt", "three\n", "set three"),
+            ("g.txt", "g\n", "add g"),
+        ] {
+            std::fs::write(dir.path().join(file), content).expect("write");
+            stage_all(None, &store, &path).await.expect("stage");
+            commit_changes(None, &store, &path, message, false, false)
+                .await
+                .expect("commit");
+            if base.is_empty() {
+                base = get_repo_summary(&path).expect("summary").head_oid.expect("oid");
+            }
+        }
+        let oids = get_rebase_commits(&path, &base)
+            .expect("commits")
+            .into_iter()
+            .map(|c| c.oid)
+            .collect();
+        (dir, path, store, base, oids)
+    }
+
+    fn step(oid: &str, action: &str, message: Option<&str>) -> RebaseStep {
+        RebaseStep {
+            oid: oid.to_string(),
+            action: action.to_string(),
+            message: message.map(ToString::to_string),
+        }
+    }
+
+    async fn resolve_f(store: &CommandLogStore, path: &str, content: &str) {
+        resolve_conflict_file(None, store, path, "f.txt", Some(content.to_string()), false)
+            .await
+            .expect("resolve");
+    }
+
+    fn summaries(path: &str, base: &str) -> Vec<String> {
+        get_rebase_commits(path, base)
+            .expect("commits")
+            .into_iter()
+            .map(|c| c.summary)
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn interactive_rebase_conflicts_can_be_continued_to_completion() {
+        let (dir, path, store, base, oids) = setup_rebase_repo().await;
+
+        // Swapping the two edits of f.txt conflicts twice; "add g" is still pending.
+        run_interactive_rebase(
+            None,
+            &store,
+            &path,
+            &base,
+            vec![
+                step(&oids[1], "pick", None),
+                step(&oids[0], "pick", None),
+                step(&oids[2], "reword", Some("add g reworded")),
+            ],
+        )
+        .await
+        .expect("a conflict pauses the rebase");
+        let paused = get_repo_summary(&path).expect("paused");
+        assert_eq!(paused.in_progress_state.as_deref(), Some("Rebase"));
+        assert_eq!(paused.conflicted_count, 1);
+
+        resolve_f(&store, &path, "three\n").await;
+        continue_operation(None, &store, &path)
+            .await
+            .expect("the next conflict pauses again");
+        assert_eq!(get_repo_summary(&path).expect("second").conflicted_count, 1);
+
+        resolve_f(&store, &path, "two\n").await;
+        continue_operation(None, &store, &path).await.expect("finish");
+
+        let done = get_repo_summary(&path).expect("done");
+        assert!(done.in_progress_state.is_none());
+        assert_eq!(done.head_branch.as_deref(), Some("main"));
+        assert_eq!(summaries(&path, &base), ["set three", "set two", "add g reworded"]);
+        assert!(dir.path().join("g.txt").exists());
+    }
+
+    #[tokio::test]
+    async fn interactive_rebase_conflict_abort_restores_branch() {
+        let (_dir, path, store, base, oids) = setup_rebase_repo().await;
+        let before = get_repo_summary(&path).expect("before").head_oid;
+
+        run_interactive_rebase(
+            None,
+            &store,
+            &path,
+            &base,
+            vec![step(&oids[0], "drop", None), step(&oids[1], "pick", None)],
+        )
+        .await
+        .expect("a conflict pauses the rebase");
+        abort_operation(None, &store, &path).await.expect("abort");
+
+        let after = get_repo_summary(&path).expect("after");
+        assert_eq!(after.head_branch.as_deref(), Some("main"));
+        assert_eq!(after.head_oid, before);
+    }
+
+    #[tokio::test]
+    async fn interactive_rebase_squash_and_fixup_keep_messages() {
+        let (_dir, path, store, base, oids) = setup_rebase_repo().await;
+
+        run_interactive_rebase(
+            None,
+            &store,
+            &path,
+            &base,
+            vec![
+                step(&oids[0], "pick", None),
+                step(&oids[1], "squash", Some("combined")),
+                step(&oids[2], "fixup", None),
+            ],
+        )
+        .await
+        .expect("rebase");
+
+        assert_eq!(summaries(&path, &base), ["combined"]);
+    }
+
+    #[tokio::test]
+    async fn interactive_rebase_refuses_merge_commits_before_starting() {
+        let (dir, path, store, base, _) = setup_rebase_repo().await;
+        create_branch(None, &store, &path, "side", Some(&base), true)
+            .await
+            .expect("side");
+        std::fs::write(dir.path().join("s.txt"), "s\n").expect("write");
+        stage_all(None, &store, &path).await.expect("stage");
+        commit_changes(None, &store, &path, "side work", false, false)
+            .await
+            .expect("commit");
+        run_git_streaming(None, &store, Some(dir.path()), &["merge", "--no-ff", "main"])
+            .await
+            .expect("merge");
+        let steps = get_rebase_commits(&path, &base)
+            .expect("commits")
+            .iter()
+            .map(|c| step(&c.oid, "pick", None))
+            .collect();
+
+        let error = run_interactive_rebase(None, &store, &path, &base, steps)
+            .await
+            .expect_err("merge commits are refused");
+
+        assert!(error.to_string().contains("merge commit"));
+        assert!(get_repo_summary(&path).expect("summary").in_progress_state.is_none());
+    }
+
+    #[tokio::test]
+    async fn publish_retarget_and_push_follow_the_chosen_upstream() {
+        let remote_dir = TempDir::new().expect("remote");
+        let (dir, path, store, _, _) = setup_rebase_repo().await;
+        let remote_path = remote_dir.path().to_string_lossy().to_string();
+        for args in [
+            vec!["init", "--bare", remote_path.as_str()],
+            vec!["remote", "add", "origin", remote_path.as_str()],
+        ] {
+            run_git_streaming(None, &store, Some(dir.path()), &args)
+                .await
+                .expect("set up remote");
+        }
+        let remote = Repository::open_bare(remote_dir.path()).expect("bare");
+        let remote_tip = |name: &str| {
+            remote
+                .find_reference(&format!("refs/heads/{name}"))
+                .ok()
+                .and_then(|r| r.target())
+                .map(|id| id.to_string())
+        };
+        let upstream_of = |name: &str| {
+            get_repo_summary(&path)
+                .expect("summary")
+                .local_branches
+                .into_iter()
+                .find(|b| b.name == name)
+                .expect("branch")
+                .upstream
+        };
+        let target = |branch: &str| RemoteTarget::from_parts(Some("origin".into()), Some(branch.into()));
+
+        // Publish under a different name, then a plain push must follow it.
+        push_branch(None, &store, &path, "main", target("trunk")).await.expect("publish");
+        assert_eq!(upstream_of("main").as_deref(), Some("origin/trunk"));
+        std::fs::write(dir.path().join("h.txt"), "h\n").expect("write");
+        stage_all(None, &store, &path).await.expect("stage");
+        commit_changes(None, &store, &path, "more", false, false).await.expect("commit");
+        push_branch(None, &store, &path, "main", None).await.expect("push");
+        assert_eq!(remote_tip("trunk"), get_repo_summary(&path).expect("s").head_oid);
+        assert_eq!(remote_tip("main"), None);
+
+        set_upstream(None, &store, &path, "main", None).await.expect("unset");
+        assert_eq!(upstream_of("main"), None);
+        set_upstream(None, &store, &path, "main", target("trunk")).await.expect("set");
+        assert_eq!(upstream_of("main").as_deref(), Some("origin/trunk"));
+
+        // A new name from a remote branch must not silently track it.
+        create_branch(None, &store, &path, "feature", Some("origin/trunk"), false)
+            .await
+            .expect("create");
+        assert_eq!(upstream_of("feature"), None);
+        create_branch(None, &store, &path, "trunk", Some("origin/trunk"), false)
+            .await
+            .expect("create same name");
+        assert_eq!(upstream_of("trunk").as_deref(), Some("origin/trunk"));
+
+        let unknown = RemoteTarget::from_parts(Some("--mirror".into()), Some("x".into()));
+        assert!(push_branch(None, &store, &path, "main", unknown).await.is_err());
+    }
+
     #[tokio::test]
     async fn branch_rebase_push_and_remote_checkout_work() {
         let local_dir = TempDir::new().expect("local temp");
@@ -807,7 +1048,7 @@ mod tests {
             .expect("commit base");
 
         // push_branch should fail cleanly when no remote is configured
-        let no_remote_err = push_branch(None, &store, &local_str, "main")
+        let no_remote_err = push_branch(None, &store, &local_str, "main", None)
             .await
             .unwrap_err();
         assert!(no_remote_err

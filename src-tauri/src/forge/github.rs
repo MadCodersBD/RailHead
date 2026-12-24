@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 const DEFAULT_API_BASE: &str = "https://api.github.com";
-const USER_AGENT: &str = "Railhead/0.1.0";
+const USER_AGENT: &str = concat!("Railhead/", env!("CARGO_PKG_VERSION"));
 const API_VERSION: &str = "2022-11-28";
 
 pub struct GitHubProvider {

@@ -11,7 +11,7 @@ use serde::Deserialize;
 use serde_json::json;
 use std::collections::HashMap;
 
-const USER_AGENT: &str = "Railhead/0.1.0";
+const USER_AGENT: &str = concat!("Railhead/", env!("CARGO_PKG_VERSION"));
 
 pub struct GitLabProvider {
     client: Client,

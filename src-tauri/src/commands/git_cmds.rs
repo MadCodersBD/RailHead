@@ -1,6 +1,6 @@
 use crate::error::AppError;
 use crate::git::blame::{self, FileBlameResult};
-use crate::git::branches::{self, RebaseCommitItem, RebaseStep};
+use crate::git::branches::{self, RebaseCommitItem, RebaseStep, RemoteTarget};
 use crate::git::cli::{run_git_streaming, CommandLogEntry, CommandLogStore};
 use crate::git::diff::{self, FileDiff, ImageDiffData, WorkingTreeStatus};
 use crate::git::graph::{self, CommitDetail, GraphCommitRow, GraphQuery};
@@ -116,7 +116,16 @@ pub async fn git_push(
     repo_path: String,
 ) -> Result<RepoSummary, AppError> {
     let root = discover_repo_root(&repo_path)?;
-    run_git_streaming(Some(&app), &log_store, Some(&root), &["push"]).await?;
+    let summary = get_repo_summary(&repo_path)?;
+    match summary.head_branch.filter(|_| !summary.is_detached) {
+        // Plain `git push` refuses an upstream whose name differs from the branch.
+        Some(branch) => {
+            branches::push_branch(Some(&app), &log_store, &repo_path, &branch, None).await?
+        }
+        None => {
+            run_git_streaming(Some(&app), &log_store, Some(&root), &["push"]).await?;
+        }
+    }
     get_repo_summary(&repo_path)
 }
 
@@ -381,8 +390,25 @@ pub async fn push_branch(
     log_store: State<'_, CommandLogStore>,
     repo_path: String,
     branch_name: String,
+    remote: Option<String>,
+    remote_branch: Option<String>,
 ) -> Result<RepoSummary, AppError> {
-    branches::push_branch(Some(&app), &log_store, &repo_path, &branch_name).await?;
+    let target = RemoteTarget::from_parts(remote, remote_branch);
+    branches::push_branch(Some(&app), &log_store, &repo_path, &branch_name, target).await?;
+    get_repo_summary(&repo_path)
+}
+
+#[tauri::command]
+pub async fn set_upstream(
+    app: AppHandle,
+    log_store: State<'_, CommandLogStore>,
+    repo_path: String,
+    branch_name: String,
+    remote: Option<String>,
+    remote_branch: Option<String>,
+) -> Result<RepoSummary, AppError> {
+    let target = RemoteTarget::from_parts(remote, remote_branch);
+    branches::set_upstream(Some(&app), &log_store, &repo_path, &branch_name, target).await?;
     get_repo_summary(&repo_path)
 }
 

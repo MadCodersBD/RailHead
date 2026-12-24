@@ -2,6 +2,7 @@ pub mod commands;
 pub mod error;
 pub mod forge;
 pub mod git;
+pub mod update;
 pub mod watcher;
 
 use crate::forge::auth::ForgeAuthStore;
@@ -18,6 +19,7 @@ pub fn run() {
         .manage(ForgeAuthStore::default())
         .invoke_handler(tauri::generate_handler![
             commands::system_cmds::get_app_info,
+            update::check_for_update,
             commands::git_cmds::open_repo,
             commands::git_cmds::close_repo,
             commands::git_cmds::get_repo_summary_cmd,
@@ -50,6 +52,7 @@ pub fn run() {
             commands::git_cmds::rebase_branch,
             commands::git_cmds::checkout_remote_branch,
             commands::git_cmds::push_branch,
+            commands::git_cmds::set_upstream,
             commands::git_cmds::create_tag,
             commands::git_cmds::delete_tag,
             commands::git_cmds::create_stash,

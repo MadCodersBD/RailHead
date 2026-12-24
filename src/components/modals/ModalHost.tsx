@@ -3,6 +3,7 @@ import { InteractiveRebaseModal } from "@/components/modals/InteractiveRebaseMod
 import { ResetConfirmModal } from "@/components/modals/ResetConfirmModal";
 import { StashCreateModal, StashPreviewModal } from "@/components/modals/StashModal";
 import { TagModal } from "@/components/modals/TagModal";
+import { UpstreamModal } from "@/components/modals/UpstreamModal";
 import { useRepoStore } from "@/stores/repoStore";
 import { useUiStore } from "@/stores/uiStore";
 
@@ -30,6 +31,15 @@ export function ModalHost() {
           repoPath={activeRepoPath}
           mode="rename"
           oldName={activeModal.oldName}
+          onClose={close}
+        />
+      );
+    case "branch-upstream":
+      return (
+        <UpstreamModal
+          key={activeModal.branchName}
+          repoPath={activeRepoPath}
+          branchName={activeModal.branchName}
           onClose={close}
         />
       );

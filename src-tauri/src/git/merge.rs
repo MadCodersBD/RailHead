@@ -277,6 +277,36 @@ pub async fn use_conflict_side(
     Ok(())
 }
 
+/// Runs a `git rebase` command. Stopping on a conflict is a normal pause, not a
+/// failure: the user resolves it and uses Continue or Abort.
+pub(crate) async fn run_rebase(
+    app: Option<&AppHandle>,
+    log_store: &CommandLogStore,
+    root: &Path,
+    args: &[&str],
+    extra_env: &[(&str, &str)],
+) -> Result<(), AppError> {
+    let mut env = vec![("GIT_EDITOR", "true")];
+    env.extend_from_slice(extra_env);
+
+    let Err(error) = run_git_with_stdin(app, log_store, Some(root), args, None, &env).await else {
+        return Ok(());
+    };
+
+    let repo = Repository::open(root)?;
+    let rebasing = matches!(
+        repo.state(),
+        RepositoryState::Rebase
+            | RepositoryState::RebaseInteractive
+            | RepositoryState::RebaseMerge
+    );
+    if rebasing && repo.index()?.has_conflicts() {
+        Ok(())
+    } else {
+        Err(error)
+    }
+}
+
 pub async fn continue_operation(
     app: Option<&AppHandle>,
     log_store: &CommandLogStore,
@@ -299,15 +329,7 @@ pub async fn continue_operation(
         RepositoryState::Rebase
         | RepositoryState::RebaseInteractive
         | RepositoryState::RebaseMerge => {
-            run_git_with_stdin(
-                app,
-                log_store,
-                Some(&root),
-                &["rebase", "--continue"],
-                None,
-                &[("GIT_EDITOR", "true")],
-            )
-            .await?;
+            run_rebase(app, log_store, &root, &["rebase", "--continue"], &[]).await?;
         }
         RepositoryState::Clean => {
             return Err(AppError::GitCli(

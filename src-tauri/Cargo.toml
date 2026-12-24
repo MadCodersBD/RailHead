@@ -1,6 +1,6 @@
 [package]
 name = "railhead"
-version = "0.1.0"
+version = "0.2.0"
 description = "Cross-platform desktop Git Manager with CI/CD workflow & release management"
 authors = ["Sudhananda Biswas"]
 edition = "2021"
@@ -29,6 +29,7 @@ chrono = { version = "0.4", features = ["serde"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 async-trait = "0.1"
 base64 = "0.22"
+semver = "1"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }

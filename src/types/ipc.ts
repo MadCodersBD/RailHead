@@ -227,6 +227,7 @@ export interface RebaseStep {
 
 export type ActiveModal =
   | { type: "branch-create"; startPoint?: string }
+  | { type: "branch-upstream"; branchName: string }
   | { type: "branch-rename"; oldName: string }
   | { type: "tag-create"; targetOid?: string }
   | { type: "stash-create" }
@@ -499,4 +500,9 @@ export interface FileBlameResult {
   path: string;
   commitOid: string | null;
   lines: BlameLine[];
+}
+
+export interface AvailableUpdate {
+  version: string;
+  url: string;
 }

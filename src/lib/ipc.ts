@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import type {
+  AvailableUpdate,
   AppInfo,
   CommandLogEntry,
   CommandOutputEvent,
@@ -84,6 +85,7 @@ export async function pickSaveFile(
 }
 
 export const ipc = {
+  checkForUpdate: (): Promise<AvailableUpdate | null> => invoke("check_for_update"),
   getAppInfo: (): Promise<AppInfo> => invoke("get_app_info"),
   openRepo: (path: string): Promise<RepoSummary> => invoke("open_repo", { path }),
   closeRepo: (path: string): Promise<void> => invoke("close_repo", { path }),
@@ -183,8 +185,20 @@ export const ipc = {
     invoke("rebase_branch", { repoPath, ontoBranch }),
   checkoutRemoteBranch: (repoPath: string, remoteBranch: string): Promise<RepoSummary> =>
     invoke("checkout_remote_branch", { repoPath, remoteBranch }),
-  pushBranch: (repoPath: string, branchName: string): Promise<RepoSummary> =>
-    invoke("push_branch", { repoPath, branchName }),
+  pushBranch: (
+    repoPath: string,
+    branchName: string,
+    remote: string | null = null,
+    remoteBranch: string | null = null,
+  ): Promise<RepoSummary> =>
+    invoke("push_branch", { repoPath, branchName, remote, remoteBranch }),
+  setUpstream: (
+    repoPath: string,
+    branchName: string,
+    remote: string | null,
+    remoteBranch: string | null,
+  ): Promise<RepoSummary> =>
+    invoke("set_upstream", { repoPath, branchName, remote, remoteBranch }),
   createTag: (
     repoPath: string,
     name: string,

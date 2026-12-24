@@ -2,10 +2,12 @@ import { ChevronDown, ChevronUp, ShieldCheck, Terminal, Trash2 } from "lucide-re
 import { useCiStore } from "@/stores/ciStore";
 import { useRepoStore } from "@/stores/repoStore";
 import { useUiStore } from "@/stores/uiStore";
+import { useUpdateStore } from "@/stores/updateStore";
 
 export function GitLogDrawer() {
   const { logDrawerOpen, toggleLogDrawer, setShortcutsModalOpen } = useUiStore();
   const { auth, authByProvider, forgeInfoByRepo, setAuthModalOpen } = useCiStore();
+  const checkForUpdate = useUpdateStore((state) => state.check);
   const { commandLogs, clearLogs, activeRepoPath, summaries, appInfo, busyAction } =
     useRepoStore();
 
@@ -189,6 +191,17 @@ export function GitLogDrawer() {
           >
             ?
           </button>
+          {appInfo && (
+            <button
+              type="button"
+              onClick={() => void checkForUpdate(true)}
+              title="Check for updates"
+              className="font-mono-tabular rounded px-1.5 py-0.5 hover:bg-white/5"
+              style={{ color: "var(--ink-muted)" }}
+            >
+              v{appInfo.version}
+            </button>
+          )}
           {appInfo && (
             <span className="font-mono-tabular hidden sm:inline" style={{ color: "var(--ink-muted)" }}>
               {appInfo.gitVersion}

@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { extractErrorMessage, ipc, isTauriRuntime } from "@/lib/ipc";
 import { useUiStore } from "@/stores/uiStore";
+import { unpublishedHead } from "@/lib/upstream";
 import type { AppInfo, CommandLogEntry, RecentRepo, RepoSummary } from "@/types/ipc";
 
 export interface PendingSyncState {
@@ -100,6 +101,15 @@ export const useRepoStore = create<RepoState>((set, get) => {
       summaries: { ...state.summaries, [summary.path]: summary },
       errorBanner: null,
     }));
+  };
+
+  // Publishing picks a remote, so ask instead of guessing.
+  const openPublishDialog = (summary: RepoSummary | undefined) => {
+    const head = unpublishedHead(summary);
+    if (head) {
+      useUiStore.getState().setActiveModal({ type: "branch-upstream", branchName: head.name });
+    }
+    return Boolean(head);
   };
 
   return {
@@ -329,7 +339,7 @@ export const useRepoStore = create<RepoState>((set, get) => {
 
     pushRepo: async () => {
       const repoPath = get().activeRepoPath;
-      if (!repoPath) return;
+      if (!repoPath || openPublishDialog(get().summaries[repoPath])) return;
       set({ busyAction: "Pushing changes…", errorBanner: null });
       try {
         const summary = await ipc.gitPush(repoPath);
@@ -366,6 +376,8 @@ export const useRepoStore = create<RepoState>((set, get) => {
         useUiStore.getState().setActiveView("merge");
         return;
       }
+
+      if (openPublishDialog(currentSummary)) return;
 
       const headOidBeforePull = currentSummary?.headOid ?? null;
       const branch = currentSummary?.headBranch ?? null;

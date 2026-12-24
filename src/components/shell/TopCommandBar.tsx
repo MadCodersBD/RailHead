@@ -2,6 +2,7 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
+  CloudUpload,
   FolderGit2,
   GitBranch,
   Loader2,
@@ -13,6 +14,7 @@ import {
   Sun,
   X,
 } from "lucide-react";
+import { unpublishedHead } from "@/lib/upstream";
 import { useRepoStore } from "@/stores/repoStore";
 import { useUiStore } from "@/stores/uiStore";
 import type { RepoSummary } from "@/types/ipc";
@@ -61,12 +63,18 @@ export function TopCommandBar() {
     cycleThemeMode,
     setCommandPaletteOpen,
     setRepoModalMode,
+    setActiveModal,
   } = useUiStore();
 
   const activeRepo: RepoSummary | undefined = activeRepoPath
     ? summaries[activeRepoPath]
     : undefined;
   const hasPendingSync = Boolean(activeRepo && pendingSyncByRepo[activeRepo.path]);
+
+  const headBranch = activeRepo?.isDetached
+    ? undefined
+    : activeRepo?.localBranches.find((b) => b.isHead);
+  const unpublished = Boolean(unpublishedHead(activeRepo));
 
   const ThemeIcon =
     themeMode === "system" ? Monitor : themeMode === "dark" ? Moon : Sun;
@@ -193,6 +201,27 @@ export function TopCommandBar() {
               </span>
             </div>
 
+            {headBranch && (
+              <button
+                type="button"
+                onClick={() =>
+                  setActiveModal({ type: "branch-upstream", branchName: headBranch.name })
+                }
+                title={
+                  headBranch.upstream
+                    ? `Tracks ${headBranch.upstream}. Click to change.`
+                    : "This branch is not on a remote yet. Click to publish."
+                }
+                className="font-mono-tabular h-7 max-w-[200px] truncate rounded-[4px] border px-2 text-[11px]"
+                style={{
+                  borderColor: "var(--border-hairline)",
+                  color: headBranch.upstream ? "var(--ink-secondary)" : "var(--sem-warn)",
+                }}
+              >
+                {headBranch.upstream ? `→ ${headBranch.upstream}` : "Not published"}
+              </button>
+            )}
+
             <button
               type="button"
               disabled={Boolean(busyAction)}
@@ -242,7 +271,7 @@ export function TopCommandBar() {
               type="button"
               disabled={Boolean(busyAction)}
               onClick={() => void pushRepo()}
-              title="Push current branch (Ctrl+Shift+P)"
+              title={`${unpublished ? "Publish" : "Push"} current branch (Ctrl+Shift+P)`}
               className="flex h-7 items-center gap-1 rounded-[4px] border px-2.5 text-xs font-medium disabled:opacity-50"
               style={{
                 borderColor: "var(--border-hairline)",
@@ -250,8 +279,12 @@ export function TopCommandBar() {
                 color: "var(--ink-primary)",
               }}
             >
-              <ArrowUp className="h-3.5 w-3.5" />
-              <span>Push</span>
+              {unpublished ? (
+                <CloudUpload className="h-3.5 w-3.5" />
+              ) : (
+                <ArrowUp className="h-3.5 w-3.5" />
+              )}
+              <span>{unpublished ? "Publish" : "Push"}</span>
               {activeRepo.ahead > 0 && (
                 <span
                   className="font-mono-tabular rounded px-1 text-[11px]"
