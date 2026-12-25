@@ -2,6 +2,7 @@ import {
   Archive,
   ChevronDown,
   ChevronRight,
+  Clock,
   CloudOff,
   Eye,
   FolderTree,
@@ -38,6 +39,7 @@ const EVEN_WEIGHT = 100;
 const MIN_SECTION_HEIGHT = 58;
 const KEYBOARD_STEP = 24;
 const WEIGHTS_STORAGE_KEY = "railhead.sidebarSectionWeights";
+const RECENT_DAYS = 30;
 
 type SectionWeights = Record<string, number>;
 
@@ -86,6 +88,7 @@ interface SidebarSectionProps {
   forceOpen?: boolean;
   onAdd?: () => void;
   addTitle?: string;
+  headerAction?: ReactNode;
   children: ReactNode;
 }
 
@@ -101,6 +104,7 @@ function SidebarSection({
   forceOpen = false,
   onAdd,
   addTitle,
+  headerAction,
   children,
 }: SidebarSectionProps) {
   const [open, setOpen] = useState(defaultOpen);
@@ -175,6 +179,7 @@ function SidebarSection({
           <span className="font-mono-tabular text-[11px]" style={{ color: "var(--ink-muted)" }}>
             {countLabel ?? count}
           </span>
+          {headerAction}
           {onAdd && (
             <button
               type="button"
@@ -203,6 +208,7 @@ export function RepoSidebar() {
   const repo = activeRepoPath ? summaries[activeRepoPath] : undefined;
 
   const [searchQuery, setSearchQuery] = useState("");
+  const [recentOnly, setRecentOnly] = useState(false);
   const [weights, setWeights] = useState(loadWeights);
   const resize = (changed: SectionWeights) => {
     const next = { ...weights, ...changed };
@@ -232,11 +238,19 @@ export function RepoSidebar() {
   const normalizedQuery = searchQuery.trim().toLowerCase();
   const isSearching = normalizedQuery.length > 0;
 
+  // Searching looks through every branch, so an old one can still be found.
   const filteredLocalBranches = useMemo(() => {
     if (!repo) return [];
-    if (!normalizedQuery) return repo.localBranches;
-    return repo.localBranches.filter((b) => b.name.toLowerCase().includes(normalizedQuery));
-  }, [repo, normalizedQuery]);
+    const cutoff = Date.now() / 1000 - RECENT_DAYS * 86400;
+    const matches = repo.localBranches.filter((b) => {
+      if (normalizedQuery) return b.name.toLowerCase().includes(normalizedQuery);
+      // The current branch stays visible however old it is.
+      return !recentOnly || b.isHead || (b.lastCommitTime ?? 0) >= cutoff;
+    });
+    return recentOnly
+      ? matches.sort((a, b) => (b.lastCommitTime ?? 0) - (a.lastCommitTime ?? 0))
+      : matches;
+  }, [repo, normalizedQuery, recentOnly]);
 
   const filteredRemoteBranches = useMemo(() => {
     if (!repo) return [];
@@ -374,9 +388,25 @@ export function RepoSidebar() {
           title="Local branches"
           count={filteredLocalBranches.length}
           countLabel={
-            isSearching
+            isSearching || recentOnly
               ? `${filteredLocalBranches.length}/${repo.localBranches.length}`
               : undefined
+          }
+          headerAction={
+            <button
+              type="button"
+              onClick={() => setRecentOnly((on) => !on)}
+              title={`Only branches with commits in the last ${RECENT_DAYS} days, newest first`}
+              aria-label="Show recently changed branches"
+              aria-pressed={recentOnly}
+              className="rounded p-0.5 hover:bg-white/10"
+              style={{
+                color: recentOnly ? "var(--accent-primary)" : "var(--ink-secondary)",
+                backgroundColor: recentOnly ? "var(--accent-subtle)" : undefined,
+              }}
+            >
+              <Clock className="h-3 w-3" />
+            </button>
           }
           forceOpen={isSearching && filteredLocalBranches.length > 0}
           icon={<GitBranch className="h-3.5 w-3.5" />}
@@ -385,7 +415,11 @@ export function RepoSidebar() {
         >
           {filteredLocalBranches.length === 0 ? (
             <p className="px-2 py-1 text-[11px]" style={{ color: "var(--ink-muted)" }}>
-              {isSearching ? "No matching branches" : "No commits yet"}
+              {isSearching
+                ? "No matching branches"
+                : repo.localBranches.length > 0
+                  ? `No commits in the last ${RECENT_DAYS} days`
+                  : "No commits yet"}
             </p>
           ) : (
             filteredLocalBranches.map((b) => {

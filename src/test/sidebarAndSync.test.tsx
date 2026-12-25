@@ -36,6 +36,7 @@ const baseSummary: RepoSummary = {
       name: "main",
       isHead: true,
       isRemote: false,
+      lastCommitTime: null,
       upstream: "origin/main",
       ahead: 1,
       behind: 1,
@@ -45,6 +46,7 @@ const baseSummary: RepoSummary = {
       name: "feat/search-ui",
       isHead: false,
       isRemote: false,
+      lastCommitTime: null,
       upstream: null,
       ahead: 0,
       behind: 0,
@@ -55,6 +57,7 @@ const baseSummary: RepoSummary = {
     name: i === 0 ? "origin/main" : i === 1 ? "origin/release-2.0" : `origin/topic-${i}`,
     isHead: false,
     isRemote: true,
+    lastCommitTime: null,
     upstream: null,
     ahead: 0,
     behind: 0,
@@ -139,6 +142,43 @@ describe("Sidebar search, branch context menu, and Sync workflow", () => {
     fireEvent.change(searchInput, { target: { value: "feat" } });
     fireEvent.click(screen.getByLabelText("Clear branch and tag search"));
     expect(searchInput).toHaveValue("");
+  });
+
+  it("limits local branches to recently changed ones, newest first, without hiding HEAD or search hits", () => {
+    const now = Math.floor(Date.now() / 1000);
+    const day = 86400;
+    const branch = (name: string, ageDays: number, isHead = false) => ({
+      ...baseSummary.localBranches[1],
+      name,
+      isHead,
+      lastCommitTime: now - ageDays * day,
+    });
+    useRepoStore.setState({
+      summaries: {
+        [REPO_PATH]: {
+          ...baseSummary,
+          localBranches: [branch("head", 90, true), branch("older", 10), branch("stale", 45), branch("newest", 1)],
+        },
+      },
+    });
+    render(<RepoSidebar />);
+    const names = () =>
+      screen.queryAllByText(/^(head|older|stale|newest)$/).map((el) => el.textContent);
+    const toggle = screen.getByRole("button", { name: "Show recently changed branches" });
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    expect(names()).toEqual(["newest", "older", "head"]);
+    expect(screen.getByText("3/4")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Search branches and tags"), {
+      target: { value: "stale" },
+    });
+    expect(names()).toEqual(["stale"]);
+
+    fireEvent.click(screen.getByLabelText("Clear branch and tag search"));
+    fireEvent.click(toggle);
+    expect(names()).toEqual(["head", "older", "stale", "newest"]);
   });
 
   it("opens BranchContextMenu for local HEAD, local non-HEAD, and remote branches and invokes actions", async () => {

@@ -19,6 +19,8 @@ export interface BranchInfo {
   ahead: number;
   behind: number;
   targetOid: string | null;
+  /** Tip commit time, in seconds since the Unix epoch. */
+  lastCommitTime: number | null;
 }
 
 export interface TagInfo {

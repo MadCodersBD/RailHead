@@ -13,6 +13,8 @@ pub struct BranchInfo {
     pub ahead: usize,
     pub behind: usize,
     pub target_oid: Option<String>,
+    /// Committer time of the tip commit, in seconds since the Unix epoch.
+    pub last_commit_time: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -270,6 +272,7 @@ fn collect_branches(
         let name = branch.name()?.unwrap_or("<invalid-utf8>").to_string();
         let is_head = branch.is_head();
         let target_oid = branch.get().target().map(|id| id.to_string());
+        let last_commit_time = branch.get().peel_to_commit().ok().map(|c| c.time().seconds());
 
         match btype {
             BranchType::Local => {
@@ -302,6 +305,7 @@ fn collect_branches(
                     ahead,
                     behind,
                     target_oid,
+                    last_commit_time,
                 });
             }
             BranchType::Remote => {
@@ -316,6 +320,7 @@ fn collect_branches(
                     ahead: 0,
                     behind: 0,
                     target_oid,
+                    last_commit_time,
                 });
             }
         }

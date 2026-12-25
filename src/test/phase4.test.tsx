@@ -29,6 +29,7 @@ const sampleRepo: RepoSummary = {
       name: "main",
       isHead: true,
       isRemote: false,
+      lastCommitTime: null,
       upstream: "origin/main",
       ahead: 0,
       behind: 0,
